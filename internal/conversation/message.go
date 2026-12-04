@@ -1,0 +1,73 @@
+package conversation
+
+import "encoding/json"
+
+// Kind 区分持久化事件；工具回执与说明使用同一种消息类型。
+type Kind string
+
+const (
+	System             Kind = "system"
+	User               Kind = "user"
+	AssistantToolCalls Kind = "assistant_tool_calls"
+	ToolReceipt        Kind = "tool_receipt"
+	AssistantFinal     Kind = "assistant_final"
+)
+
+// Message 同时用于原始历史和模型上下文。内存生成的消息没有数据库序号。
+type Message struct {
+	Seq       int64      `json:"-"`
+	RunID     string     `json:"-"`
+	Kind      Kind       `json:"-"`
+	Text      string     `json:"text,omitempty"`
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+	Receipt   *Receipt   `json:"receipt,omitempty"`
+}
+
+// ToolCall 保留模型给出的参数原文。Pending 是追加调用时的初始状态。
+type ToolCall struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+	Pending   bool   `json:"pending,omitempty"`
+}
+
+type ReceiptSource string
+type ReceiptStatus string
+
+const (
+	FromTool     ReceiptSource = "tool"
+	FromRuntime  ReceiptSource = "runtime"
+	FromRecovery ReceiptSource = "runtime_recovery"
+
+	Succeeded   ReceiptStatus = "succeeded"
+	Failed      ReceiptStatus = "failed"
+	Unconfirmed ReceiptStatus = "unconfirmed"
+)
+
+// Receipt 用 assistant 序号和原始调用 ID 定位同一会话中的某次调用。
+type Receipt struct {
+	AssistantSeq int64         `json:"assistant_seq"`
+	CallID       string        `json:"call_id"`
+	Source       ReceiptSource `json:"source"`
+	Status       ReceiptStatus `json:"status"`
+	Content      string        `json:"content"`
+}
+
+// ToolResult 由执行器给出，只描述它能确认的工具执行结果。
+type ToolResult struct {
+	Status  ReceiptStatus
+	Content string
+}
+
+// ToolDefinition 在工具注册表、预算计算和模型适配器之间共享。
+type ToolDefinition struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Parameters  json.RawMessage `json:"parameters"`
+}
+
+type ModelRequest struct {
+	Messages        []Message
+	Tools           []ToolDefinition
+	MaxOutputTokens int
+}
