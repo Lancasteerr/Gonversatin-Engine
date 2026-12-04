@@ -53,7 +53,7 @@ type Receipt struct {
 	Content      string        `json:"content"`
 }
 
-// ToolResult 由执行器给出，只描述它能确认的工具执行结果。
+// ToolResult 由执行器给出。连接中断等无法确认的返回使用 Unconfirmed。
 type ToolResult struct {
 	Status  ReceiptStatus
 	Content string

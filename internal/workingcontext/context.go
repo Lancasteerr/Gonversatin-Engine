@@ -42,6 +42,10 @@ func (m Manager) WithRun(ctx context.Context, conversationID int64, run func(*Wo
 		if err != nil {
 			return fmt.Errorf("加载会话历史: %w", err)
 		}
+		history, err = replayHistory(history)
+		if err != nil {
+			return fmt.Errorf("重建会话历史: %w", err)
+		}
 		return run(&WorkingContext{
 			journal: journal, runID: rand.Text(), systemPrompt: m.SystemPrompt,
 			maxOutputTokens: m.MaxOutputTokens, history: history,

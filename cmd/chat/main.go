@@ -8,9 +8,11 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"time"
 
+	"gonversatin/internal/postgres"
 	"gonversatin/internal/qwen"
 	"gonversatin/internal/runtime"
 	"gonversatin/internal/tools"
@@ -34,6 +36,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("chat", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	prompt := flags.String("prompt", "", "本轮用户提示词")
+	var conversationID int64
+	flags.Func("conversation", "继续指定会话，省略则新建", func(value string) error {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || id <= 0 {
+			return errors.New("会话 ID 必须是正整数")
+		}
+		conversationID = id
+		return nil
+	})
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -51,14 +62,27 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	store, err := postgres.New(os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	id, err := store.ResolveConversation(lookupCtx, conversationID)
+	cancel()
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(stderr, "会话 ID %d\n", id); err != nil {
+		return err
+	}
 	agent := runtime.Runtime{
 		Model: model, Tools: tools.NewRegistry(),
 		Context: workingcontext.Manager{
-			Store: workingcontext.MemoryStore{}, SystemPrompt: systemPrompt, MaxOutputTokens: 2048,
+			Store: store, SystemPrompt: systemPrompt, MaxOutputTokens: 2048,
 		},
 		RunTimeout: 2 * time.Minute, ToolTimeout: 15 * time.Second, MaxSteps: 8,
 	}
-	answer, err := agent.Run(ctx, 1, *prompt)
+	answer, err := agent.Run(ctx, id, *prompt)
 	if err != nil {
 		return err
 	}
