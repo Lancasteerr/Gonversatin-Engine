@@ -4,9 +4,11 @@
 
 ## 运行
 
-准备 PostgreSQL、Go 1.25+ 和可调用工具的 Qwen 模型。设置 `DATABASE_URL`、`QWEN_BASE_URL` 和 `DASHSCOPE_API_KEY`。`QWEN_BASE_URL` 填写账号对应的兼容 API 基础地址，以 `/compatible-mode/v1` 结尾。`QWEN_MODEL` 默认使用 `qwen4-max`。
+准备 PostgreSQL、Go 1.25+ 和可调用工具的 Qwen 模型。首次配置时，在项目目录执行 `Copy-Item .env.example .env`，然后填写 `DATABASE_URL`、`QWEN_BASE_URL` 和 `DASHSCOPE_API_KEY`。`QWEN_BASE_URL` 填写账号对应的兼容 API 基础地址，以 `/compatible-mode/v1` 结尾。
 
-在空数据库上应用迁移，再发起一轮对话。以下是 PowerShell 示例。
+CLI 从当前工作目录读取 `.env`，优先级为 **进程环境 > `.env` > 代码默认值**。也可以直接通过进程环境传入配置。`QWEN_MODEL` 默认使用 `qwen4-max`。
+
+在空数据库上应用迁移，再发起一轮对话。`psql` 需要单独在 PowerShell 中设置与 `.env` 一致的 `$env:DATABASE_URL`。
 
 ```powershell
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0001_init.sql

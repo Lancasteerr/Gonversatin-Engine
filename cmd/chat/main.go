@@ -54,19 +54,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if flags.NArg() != 0 || strings.TrimSpace(*prompt) == "" {
 		return errors.New("请用 --prompt 提供一条提示词")
 	}
-	modelName := os.Getenv("QWEN_MODEL")
-	if modelName == "" {
-		modelName = "qwen4-max"
-	}
-	model, err := qwen.New(os.Getenv("QWEN_BASE_URL"), os.Getenv("DASHSCOPE_API_KEY"), modelName)
+	cfg, err := loadConfig(".env", os.LookupEnv)
 	if err != nil {
 		return err
 	}
-	store, err := postgres.New(os.Getenv("DATABASE_URL"))
+	model, err := qwen.New(cfg.qwenBaseURL, cfg.qwenAPIKey, cfg.qwenModel)
 	if err != nil {
 		return err
 	}
-	budget, err := loadBudget()
+	store, err := postgres.New(cfg.databaseURL)
 	if err != nil {
 		return err
 	}
@@ -82,7 +78,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	agent := runtime.Runtime{
 		Model: model, Tools: tools.NewRegistry(),
 		Context: workingcontext.Manager{
-			Store: store, SystemPrompt: systemPrompt, Budget: budget, Summarize: model.Complete,
+			Store: store, SystemPrompt: systemPrompt, Budget: cfg.budget, Summarize: model.Complete,
 		},
 		RunTimeout: 2 * time.Minute, ToolTimeout: 15 * time.Second, MaxSteps: 8,
 	}
