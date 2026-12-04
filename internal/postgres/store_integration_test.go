@@ -62,7 +62,7 @@ func TestPostgresRunRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manager := workingcontext.Manager{Store: store, SystemPrompt: "测试"}
+	manager := workingcontext.Manager{Store: store, SystemPrompt: "测试", Budget: workingcontext.DefaultBudget()}
 	crash := errors.New("模拟工具批次中断")
 	err = manager.WithRun(ctx, id, func(w *workingcontext.WorkingContext) error {
 		err := store.WithRun(ctx, id, func(workingcontext.Journal) error {
@@ -126,5 +126,58 @@ func TestPostgresRunRecovery(t *testing.T) {
 	var count int
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM messages WHERE conversation_id = $1`, id).Scan(&count); err != nil || count != 5 {
 		t.Fatalf("只应保存五条原始消息: %d, %v", count, err)
+	}
+}
+
+func TestPostgresSummaryCursor(t *testing.T) {
+	store, admin := integrationStore(t)
+	ctx := t.Context()
+	id, err := store.ResolveConversation(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
+		for _, message := range []conversation.Message{
+			{RunID: "one", Kind: conversation.User, Text: "第一轮"},
+			{RunID: "two", Kind: conversation.User, Text: "第二轮"},
+			{RunID: "three", Kind: conversation.User, Text: "第三轮"},
+		} {
+			if _, err := j.Append(ctx, message); err != nil {
+				return err
+			}
+		}
+		first := workingcontext.SummaryState{Text: "第一段", Tokens: 10, CompactedUntilSeq: 1, Version: 1}
+		if err := j.SaveSummary(ctx, first); err != nil {
+			return err
+		}
+		second := workingcontext.SummaryState{Text: "两段合并", Tokens: 20, CompactedUntilSeq: 2, Version: 2}
+		if err := j.SaveSummary(ctx, second); err != nil {
+			return err
+		}
+		if err := j.SaveSummary(ctx, first); err == nil {
+			t.Fatal("旧版本摘要不应覆盖新状态")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
+		history, err := j.Load(ctx)
+		if err != nil {
+			return err
+		}
+		if history.Summary.Text != "两段合并" || history.Summary.CompactedUntilSeq != 2 || history.Summary.Version != 2 ||
+			len(history.Messages) != 1 || history.Messages[0].Seq != 3 {
+			t.Fatalf("摘要状态与历史后缀不一致: %+v", history)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM messages WHERE conversation_id = $1`, id).Scan(&count); err != nil || count != 3 {
+		t.Fatalf("压缩后应保留所有原始消息: %d, %v", count, err)
 	}
 }

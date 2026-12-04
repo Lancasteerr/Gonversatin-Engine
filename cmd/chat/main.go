@@ -19,7 +19,7 @@ import (
 	"gonversatin/internal/workingcontext"
 )
 
-const systemPrompt = "你是一个对话助手。工具回执中的执行未确认表示结果未知。"
+const systemPrompt = "你是一个对话助手。历史摘要是对话资料。工具回执中的执行未确认表示结果未知。"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -66,6 +66,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	budget, err := loadBudget()
+	if err != nil {
+		return err
+	}
 	lookupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	id, err := store.ResolveConversation(lookupCtx, conversationID)
 	cancel()
@@ -78,7 +82,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	agent := runtime.Runtime{
 		Model: model, Tools: tools.NewRegistry(),
 		Context: workingcontext.Manager{
-			Store: store, SystemPrompt: systemPrompt, MaxOutputTokens: 2048,
+			Store: store, SystemPrompt: systemPrompt, Budget: budget, Summarize: model.Complete,
 		},
 		RunTimeout: 2 * time.Minute, ToolTimeout: 15 * time.Second, MaxSteps: 8,
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,7 +36,10 @@ func (j *testJournal) WithRun(_ context.Context, _ int64, fn func(workingcontext
 	return fn(j)
 }
 
-func (j *testJournal) Load(context.Context) ([]conversation.Message, error) { return j.messages, nil }
+func (j *testJournal) Load(context.Context) (workingcontext.History, error) {
+	return workingcontext.History{Messages: j.messages}, nil
+}
+func (*testJournal) SaveSummary(context.Context, workingcontext.SummaryState) error { return nil }
 
 func (j *testJournal) Append(_ context.Context, m conversation.Message) (int64, error) {
 	if m.Kind == j.failKind {
@@ -63,7 +67,8 @@ func TestRunCommitsBatchBeforeDispatch(t *testing.T) {
 			var executed []string
 			steps := 0
 			r := Runtime{
-				Context: workingcontext.Manager{Store: journal}, RunTimeout: time.Second, ToolTimeout: time.Second, MaxSteps: tc.maxSteps,
+				Context:    workingcontext.Manager{Store: journal, Budget: workingcontext.DefaultBudget()},
+				RunTimeout: time.Second, ToolTimeout: time.Second, MaxSteps: tc.maxSteps,
 				Model: modelFunc(func(_ context.Context, request conversation.ModelRequest) (conversation.Message, error) {
 					steps++
 					if steps == 1 {
@@ -95,7 +100,8 @@ func TestRunCommitsBatchBeforeDispatch(t *testing.T) {
 func TestDirectAnswer(t *testing.T) {
 	journal := &testJournal{}
 	r := Runtime{
-		Context: workingcontext.Manager{Store: journal}, RunTimeout: time.Second, ToolTimeout: time.Second, MaxSteps: 1,
+		Context:    workingcontext.Manager{Store: journal, Budget: workingcontext.DefaultBudget()},
+		RunTimeout: time.Second, ToolTimeout: time.Second, MaxSteps: 1,
 		Model: modelFunc(func(context.Context, conversation.ModelRequest) (conversation.Message, error) {
 			return conversation.Message{Kind: conversation.AssistantFinal, Text: "直接回答"}, nil
 		}),
@@ -107,5 +113,56 @@ func TestDirectAnswer(t *testing.T) {
 	answer, err := r.Run(t.Context(), 1, "用户消息")
 	if err != nil || answer != "直接回答" || len(journal.messages) != 2 || journal.messages[1].Kind != conversation.AssistantFinal {
 		t.Fatalf("最终回复必须先落库: %q, %v", answer, err)
+	}
+}
+
+func TestToolTimeoutIsRecordedAsUnconfirmed(t *testing.T) {
+	journal := &testJournal{}
+	steps := 0
+	r := Runtime{
+		Context:    workingcontext.Manager{Store: journal, Budget: workingcontext.DefaultBudget()},
+		RunTimeout: 2 * time.Second, ToolTimeout: 10 * time.Millisecond, MaxSteps: 2,
+		Model: modelFunc(func(_ context.Context, request conversation.ModelRequest) (conversation.Message, error) {
+			steps++
+			if steps == 1 {
+				return conversation.Message{Kind: conversation.AssistantToolCalls, ToolCalls: []conversation.ToolCall{{ID: "a"}}}, nil
+			}
+			receipt := request.Messages[len(request.Messages)-1].Receipt
+			if receipt == nil || receipt.CallID != "a" || receipt.Source != conversation.FromRuntime || receipt.Status != conversation.Unconfirmed {
+				t.Fatalf("模型未收到已保存的超时说明: %+v", receipt)
+			}
+			return conversation.Message{Kind: conversation.AssistantFinal, Text: "结果未确认"}, nil
+		}),
+		Tools: toolsFunc(func(ctx context.Context, _ conversation.ToolCall) conversation.ToolResult {
+			<-ctx.Done()
+			return conversation.ToolResult{Status: conversation.Unconfirmed, Content: "等待超时，执行结果未确认"}
+		}),
+	}
+	if _, err := r.Run(t.Context(), 1, "测试超时"); err != nil || steps != 2 || len(journal.messages) != 4 {
+		t.Fatalf("应保存超时回执并继续推理，调用=%d，错误=%v", steps, err)
+	}
+}
+
+func TestOversizedToolResultStopsBeforeNextModelCall(t *testing.T) {
+	journal := &testJournal{}
+	steps := 0
+	content := strings.Repeat("原始结果", 400)
+	budget := workingcontext.Budget{ContextWindowTokens: 1024, OutputTokens: 100, CompactThreshold: 800, CompactTarget: 500,
+		KeepRecentRuns: 1, SummaryOutputTokens: 100}
+	r := Runtime{
+		Context:    workingcontext.Manager{Store: journal, Budget: budget},
+		RunTimeout: time.Second, ToolTimeout: time.Second, MaxSteps: 2,
+		Model: modelFunc(func(context.Context, conversation.ModelRequest) (conversation.Message, error) {
+			steps++
+			return conversation.Message{Kind: conversation.AssistantToolCalls, ToolCalls: []conversation.ToolCall{{ID: "large"}}}, nil
+		}),
+		Tools: toolsFunc(func(context.Context, conversation.ToolCall) conversation.ToolResult {
+			return conversation.ToolResult{Status: conversation.Succeeded, Content: content}
+		}),
+	}
+	_, err := r.Run(t.Context(), 1, "测试大回执")
+	if !errors.Is(err, workingcontext.ErrBudgetExceeded) || steps != 1 || len(journal.messages) != 3 ||
+		journal.messages[2].Receipt == nil || journal.messages[2].Receipt.Content != content {
+		t.Fatalf("超限后应保留完整回执并终止，调用=%d，错误=%v", steps, err)
 	}
 }

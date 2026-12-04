@@ -36,6 +36,9 @@ func (r Runtime) Run(ctx context.Context, conversationID int64, prompt string) (
 	if conversationID <= 0 || strings.TrimSpace(prompt) == "" {
 		return "", errors.New("需要有效的会话 ID 和提示词")
 	}
+	if r.RunTimeout <= 0 || r.ToolTimeout <= 0 || r.MaxSteps <= 0 {
+		return "", errors.New("Runtime 的超时和模型调用上限必须为正数")
+	}
 	ctx, cancel := context.WithTimeout(ctx, r.RunTimeout)
 	defer cancel()
 
