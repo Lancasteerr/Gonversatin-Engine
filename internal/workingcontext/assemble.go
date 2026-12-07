@@ -35,13 +35,13 @@ func (w *WorkingContext) assembleRecent(tools []conversation.ToolDefinition, tai
 		}
 		admitted[id] = true
 	}
-	covered := make(map[string]bool, len(entries))
+	covered := make(map[string]string, len(entries))
 	for _, entry := range entries {
-		covered[entry.RunID] = true
+		covered[entry.RunID] = entry.Text
 	}
 	var gaps []conversation.Turn
 	for _, turn := range turns {
-		if !admitted[turn.RunID] && !covered[turn.RunID] {
+		if !admitted[turn.RunID] && covered[turn.RunID] == "" {
 			gaps = append(gaps, turn)
 		}
 	}
@@ -55,16 +55,18 @@ func (w *WorkingContext) assembleRecent(tools []conversation.ToolDefinition, tai
 	if allowExtra {
 		for i := recentStart - 1; i >= max(0, recentStart-rawFallbackRuns); i-- {
 			id := turns[i].RunID
-			if !covered[id] && len(raw[id]) != 0 && takeMessages(raw[id], &remaining) {
+			if covered[id] == "" && len(raw[id]) != 0 && takeMessages(raw[id], &remaining) {
 				admitted[id] = true
 			}
 		}
 	}
 
 	lines := make([]string, 0, len(entries))
-	for i := len(entries) - 1; i >= 0; i-- {
-		if !admitted[entries[i].RunID] {
-			lines = append(lines, "• "+entries[i].Text)
+	for i := len(turns) - 1; i >= 0; i-- {
+		turn := turns[i]
+		if summary := covered[turn.RunID]; !admitted[turn.RunID] && summary != "" {
+			date := turn.CompletedAt.UTC().Format("2006-01-02")
+			lines = append(lines, "• "+date+" "+summary)
 		}
 	}
 	shortLimit := min(remaining, w.manager.Recent.ShortTermTokens)

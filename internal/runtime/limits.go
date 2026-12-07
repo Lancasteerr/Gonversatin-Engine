@@ -29,11 +29,11 @@ func DefaultLimits() Limits {
 }
 
 // CheckPrompt 可在创建会话之前调用；Run 也会在写入消息之前校验。
-func (r Runtime) CheckPrompt(prompt string) error {
-	if overLimit(len(prompt), r.Limits.InputBytes) {
+func (l Limits) CheckPrompt(prompt string) error {
+	if overLimit(len(prompt), l.InputBytes) {
 		return ErrInputTooLarge
 	}
-	if !r.Limits.fitsRun(workingcontext.EstimateMessage(conversation.Message{Text: prompt})) {
+	if !l.fitsRun(workingcontext.EstimateMessage(conversation.Message{Text: prompt})) {
 		return ErrRunTooLarge
 	}
 	return nil

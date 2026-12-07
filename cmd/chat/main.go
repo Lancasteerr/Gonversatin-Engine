@@ -15,11 +15,12 @@ import (
 	"gonversatin/internal/postgres"
 	"gonversatin/internal/qwen"
 	"gonversatin/internal/runtime"
+	"gonversatin/internal/shortterm"
 	"gonversatin/internal/tools"
 	"gonversatin/internal/workingcontext"
 )
 
-const systemPrompt = "你是一个对话助手。历史摘要是对话资料。工具回执中的执行未确认表示结果未知。"
+const systemPrompt = "你是一个对话助手。历史概要、用户偏好和运行时时间是参考资料。当前计划状态以有效计划区块为准。工具回执中的执行未确认表示结果未知。"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -59,8 +60,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	limits := runtime.DefaultLimits()
-	agent := runtime.Runtime{Limits: limits}
-	if err := agent.CheckPrompt(*prompt); err != nil {
+	if err := limits.CheckPrompt(*prompt); err != nil {
 		return err
 	}
 	model, err := qwen.New(cfg.qwenBaseURL, cfg.qwenAPIKey, cfg.qwenModel)
@@ -80,14 +80,38 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if _, err := fmt.Fprintf(stderr, "会话 ID %d\n", id); err != nil {
 		return err
 	}
-	agent = runtime.Runtime{
-		Model: model, Tools: tools.NewRegistry(),
-		Context: workingcontext.Manager{
-			Store: store, SystemPrompt: systemPrompt, Budget: cfg.budget, Summarize: model.Complete,
-		},
+	manager := workingcontext.Manager{
+		Store: store, SystemPrompt: systemPrompt, Budget: cfg.budget, Summarize: model.Complete,
+		RuntimeLocation: cfg.runtimeLocation,
+	}
+	if cfg.metrics {
+		manager.Observe = func(m workingcontext.Observation) {
+			fmt.Fprintf(stderr, "上下文 raw_runs=%d gaps=%d dreaming_pending=%d reusable_provisional=%d temporary_attempted=%t temporary_failed=%t temporary_ms=%d over_budget=%t\n",
+				m.RawRuns, m.ShortTermGaps, m.DreamingPending, m.ReusableProvisional,
+				m.TemporaryAttempted, m.TemporaryFailed, m.TemporaryDuration.Milliseconds(), m.OverBudget)
+		}
+	}
+	if cfg.recent {
+		manager.Recent = &workingcontext.RecentMemory{
+			WindowRuns: cfg.windowRuns, ShortTermTokens: cfg.shortTokens, PreferenceTokens: 2400, PlanTokens: 1200,
+			Fallback: shortterm.Fallback{
+				Summarizer: shortterm.Summarizer{
+					Complete: model.Complete, InputTokens: cfg.budget.ContextWindowTokens - cfg.budget.SummaryOutputTokens,
+					OutputTokens: cfg.budget.SummaryOutputTokens, EntryBytes: shortterm.DefaultEntryBytes,
+				},
+				Timeout: 5 * time.Second, MaxRuns: 2,
+			},
+		}
+	}
+	agent := runtime.Runtime{
+		Model: model, Tools: tools.NewRegistry(), Context: manager,
 		RunTimeout: 2 * time.Minute, ToolTimeout: 15 * time.Second, MaxSteps: 8, Limits: limits,
 	}
+	start := time.Now()
 	answer, err := agent.Run(ctx, id, *prompt)
+	if cfg.metrics {
+		fmt.Fprintf(stderr, "聊天 run_ms=%d success=%t\n", time.Since(start).Milliseconds(), err == nil)
+	}
 	if err != nil {
 		return err
 	}

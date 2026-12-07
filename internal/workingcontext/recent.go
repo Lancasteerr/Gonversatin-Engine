@@ -88,12 +88,21 @@ func turnIDs(turns []conversation.Turn) []string {
 	return ids
 }
 
-func (w *WorkingContext) prepareRecent(ctx context.Context, tools []conversation.ToolDefinition) (conversation.ModelRequest, error) {
+func (w *WorkingContext) prepareRecent(ctx context.Context, tools []conversation.ToolDefinition) (request conversation.ModelRequest, err error) {
 	r := w.recent
 	ids := turnIDs(r.turns)
 	entries, err := r.journal.ReadShortTerm(ctx, ids)
 	if err != nil {
 		return conversation.ModelRequest{}, fmt.Errorf("读取短期概要: %w", err)
+	}
+	var stats Observation
+	if w.manager.Observe != nil {
+		for _, entry := range entries {
+			if entry.Source == shortterm.ProvisionalSource {
+				stats.ReusableProvisional++
+			}
+		}
+		defer func() { w.observeRecent(stats, request, entries, err) }()
 	}
 	now := time.Now()
 	prefix, err := w.memoryPrefix(ctx, now)
@@ -103,14 +112,20 @@ func (w *WorkingContext) prepareRecent(ctx context.Context, tools []conversation
 	options := w.manager.Recent
 	tail := w.manager.runtimeTail(now)
 	request, gaps, err := w.assembleRecent(tools, tail, prefix, entries, false)
+	stats.ShortTermGaps = len(gaps)
 	if err != nil || len(gaps) == 0 {
 		return request, err
 	}
 	fallback := options.Fallback
 	if !r.attempted && fallback.Summarizer.Complete != nil && fallback.MaxRuns > 0 && fallback.Timeout > 0 {
 		r.attempted = true
+		stats.TemporaryAttempted = true
+		start := time.Now()
 		// 摘要模型和临时写入失败时，使用组装前已经读取到的数据继续。
-		if err := fallback.Fill(ctx, r.journal, options.WindowRuns, gaps); err == nil {
+		fallbackErr := fallback.Fill(ctx, r.journal, options.WindowRuns, gaps)
+		stats.TemporaryDuration = time.Since(start)
+		stats.TemporaryFailed = fallbackErr != nil
+		if fallbackErr == nil {
 			if latest, err := r.journal.ReadShortTerm(ctx, ids); err == nil {
 				entries = latest
 			}
