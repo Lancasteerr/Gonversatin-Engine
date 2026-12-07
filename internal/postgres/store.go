@@ -74,7 +74,7 @@ func (s *Store) WithRun(ctx context.Context, id int64, run func(workingcontext.J
 	if err != nil {
 		return conversationError(err)
 	}
-	return run(&journal{conn: conn, conversationID: id, nextSeq: lastSeq + 1})
+	return run(&journal{conn: conn, conversationID: id, startSeq: lastSeq + 1, nextSeq: lastSeq + 1})
 }
 
 func (s *Store) connect(ctx context.Context) (*pgx.Conn, error) {

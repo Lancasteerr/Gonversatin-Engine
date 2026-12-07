@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -14,6 +13,7 @@ import (
 type journal struct {
 	conn           *pgx.Conn
 	conversationID int64
+	startSeq       int64
 	nextSeq        int64
 }
 
@@ -30,21 +30,8 @@ func (j *journal) Load(ctx context.Context) (workingcontext.History, error) {
 		return workingcontext.History{}, err
 	}
 	defer rows.Close()
-	history := workingcontext.History{Summary: summary}
-	for rows.Next() {
-		var message conversation.Message
-		var kind string
-		var content []byte
-		if err := rows.Scan(&message.Seq, &message.RunID, &kind, &content); err != nil {
-			return workingcontext.History{}, err
-		}
-		message.Kind = conversation.Kind(kind)
-		if err := json.Unmarshal(content, &message); err != nil {
-			return workingcontext.History{}, fmt.Errorf("解码消息 %d: %w", message.Seq, err)
-		}
-		history.Messages = append(history.Messages, message)
-	}
-	return history, rows.Err()
+	messages, err := decodeMessages(rows)
+	return workingcontext.History{Summary: summary, Messages: messages}, err
 }
 
 // Append 单条提交。assistant 消息和整份 pending 列表位于同一个 JSONB 事件。
