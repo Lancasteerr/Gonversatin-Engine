@@ -42,24 +42,10 @@ func (b Budget) inputLimit() int { return b.ContextWindowTokens - b.OutputTokens
 // 内容按 UTF-8 字节保守估算，并计入消息与函数定义的封装开销。
 // 这是本地预算，最终 Token 数以 Qwen 对所选模型的计数为准。
 func estimateRequest(request conversation.ModelRequest) int {
-	tokens := 16
-	for _, message := range request.Messages {
-		tokens += EstimateMessage(message)
-	}
-	for _, tool := range request.Tools {
-		tokens += 24 + len(tool.Name) + len(tool.Description) + len(tool.Parameters)
-	}
-	return tokens
+	return request.EstimatedTokens()
 }
 
 // EstimateMessage 与主请求使用同一套估算，供 Runtime 在追加事件前检查单轮预算。
 func EstimateMessage(message conversation.Message) int {
-	tokens := 16 + len(message.Text)
-	for _, call := range message.ToolCalls {
-		tokens += 24 + len(call.ID) + len(call.Name) + len(call.Arguments)
-	}
-	if receipt := message.Receipt; receipt != nil {
-		tokens += 24 + len(receipt.CallID) + len(receipt.Source) + len(receipt.Status) + len(receipt.Content)
-	}
-	return tokens
+	return message.EstimatedTokens()
 }

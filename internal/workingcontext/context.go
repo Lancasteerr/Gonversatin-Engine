@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"slices"
+	"time"
 
 	"gonversatin/internal/conversation"
 )
@@ -22,10 +23,12 @@ type Store interface {
 }
 
 type Manager struct {
-	Store        Store
-	SystemPrompt string
-	Budget       Budget
-	Summarize    func(context.Context, conversation.ModelRequest) (conversation.Message, error)
+	Store           Store
+	SystemPrompt    string
+	Budget          Budget
+	Summarize       func(context.Context, conversation.ModelRequest) (conversation.Message, error)
+	Recent          *RecentMemory
+	RuntimeLocation *time.Location
 }
 
 // History 包含最新摘要和游标之后的原始消息。
@@ -50,6 +53,7 @@ type WorkingContext struct {
 	history       []conversation.Message
 	current       []conversation.Message
 	currentTokens int
+	recent        *recentRun
 }
 
 func (m Manager) WithRun(ctx context.Context, conversationID int64, run func(*WorkingContext) error) error {
@@ -57,6 +61,15 @@ func (m Manager) WithRun(ctx context.Context, conversationID int64, run func(*Wo
 		return err
 	}
 	return m.Store.WithRun(ctx, conversationID, func(journal Journal) error {
+		w := &WorkingContext{manager: m, journal: journal, runID: rand.Text()}
+		if m.Recent != nil {
+			recent, err := m.openRecent(ctx, journal)
+			if err != nil {
+				return err
+			}
+			w.recent = recent
+			return run(w)
+		}
 		loaded, err := journal.Load(ctx)
 		if err != nil {
 			return fmt.Errorf("加载会话历史: %w", err)
@@ -65,9 +78,8 @@ func (m Manager) WithRun(ctx context.Context, conversationID int64, run func(*Wo
 		if err != nil {
 			return fmt.Errorf("重建会话历史: %w", err)
 		}
-		return run(&WorkingContext{
-			manager: m, journal: journal, runID: rand.Text(), summary: loaded.Summary, history: history,
-		})
+		w.summary, w.history = loaded.Summary, history
+		return run(w)
 	})
 }
 
@@ -86,11 +98,18 @@ func (w *WorkingContext) Append(ctx context.Context, message conversation.Messag
 // CurrentTokens 返回本轮已提交原始事件的估算开销。
 func (w *WorkingContext) CurrentTokens() int { return w.currentTokens }
 
-// Prepare 在每次主推理前检查完整预算，只有提交摘要后才推进内存游标。
+// Prepare 每次主推理都重新组装。旧摘要路径仅供显式回退使用。
 func (w *WorkingContext) Prepare(ctx context.Context, tools []conversation.ToolDefinition) (conversation.ModelRequest, error) {
 	if err := ctx.Err(); err != nil {
 		return conversation.ModelRequest{}, err
 	}
+	if w.recent != nil {
+		return w.prepareRecent(ctx, tools)
+	}
+	return w.prepareLegacy(ctx, tools)
+}
+
+func (w *WorkingContext) prepareLegacy(ctx context.Context, tools []conversation.ToolDefinition) (conversation.ModelRequest, error) {
 	request := w.request(w.summary.Text, w.history, tools)
 	tokens := estimateRequest(request)
 	budget := w.manager.Budget
@@ -147,5 +166,6 @@ func (w *WorkingContext) request(summary string, history []conversation.Message,
 	}
 	return conversation.ModelRequest{
 		Messages: slices.Concat(prefix, history, w.current), Tools: tools, MaxOutputTokens: w.manager.Budget.OutputTokens,
+		RuntimeContext: w.manager.runtimeTail(time.Now()),
 	}
 }

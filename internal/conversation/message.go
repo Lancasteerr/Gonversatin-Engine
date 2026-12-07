@@ -72,4 +72,6 @@ type ModelRequest struct {
 	Messages        []Message
 	Tools           []ToolDefinition
 	MaxOutputTokens int
+	// RuntimeContext 是请求尾注，不属于原始消息或摘要输入。
+	RuntimeContext string
 }

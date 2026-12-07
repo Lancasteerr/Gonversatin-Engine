@@ -77,6 +77,9 @@ func makeRequest(model string, input conversation.ModelRequest) (chatRequest, er
 		}
 		request.Messages = append(request.Messages, encoded)
 	}
+	if input.RuntimeContext != "" {
+		request.Messages = append(request.Messages, chatMessage{Role: "user", Content: &input.RuntimeContext})
+	}
 	for _, definition := range input.Tools {
 		request.Tools = append(request.Tools, chatTool{Type: "function", Function: definition})
 	}
