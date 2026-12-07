@@ -12,6 +12,9 @@ import (
 )
 
 func (r Runtime) runTools(ctx context.Context, w *workingcontext.WorkingContext, batch conversation.Message, canContinue bool) error {
+	if err := r.Limits.checkBatch(batch, w.CurrentTokens()); err != nil {
+		return err
+	}
 	batch.ToolCalls = slices.Clone(batch.ToolCalls)
 	seen := make(map[string]bool, len(batch.ToolCalls))
 	if len(batch.ToolCalls) == 0 {
@@ -33,18 +36,19 @@ func (r Runtime) runTools(ctx context.Context, w *workingcontext.WorkingContext,
 	if !canContinue {
 		return ErrStepLimit
 	}
-	for _, call := range batch.ToolCalls {
+	remaining := minimumReceiptCost(batch.ToolCalls)
+	for i, call := range batch.ToolCalls {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		remaining -= minimumReceiptCost(batch.ToolCalls[i : i+1])
 		result := r.executeTool(ctx, call)
-		source := conversation.FromTool
-		if result.Status == conversation.Unconfirmed {
-			source = conversation.FromRuntime
+		message := toolReceipt(seq, call.ID, result)
+		if overLimit(len(result.Content), r.Limits.ToolResultBytes) ||
+			!r.Limits.fitsRun(w.CurrentTokens()+workingcontext.EstimateMessage(message)+remaining) {
+			message.Receipt.Content = oversizedResult
+			message.Receipt.ResultTooLarge = true
 		}
-		message := conversation.Message{Kind: conversation.ToolReceipt, Receipt: &conversation.Receipt{
-			AssistantSeq: seq, CallID: call.ID, Source: source, Status: result.Status, Content: result.Content,
-		}}
 		if err := appendReceipt(ctx, w, message); err != nil {
 			return err
 		}

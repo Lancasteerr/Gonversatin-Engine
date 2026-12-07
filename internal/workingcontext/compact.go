@@ -51,7 +51,7 @@ func (w *WorkingContext) planCompaction(tokens int) (compactionPlan, error) {
 		for _, message := range chunk {
 			// 内存恢复说明的 Seq 为 0，游标只覆盖真实的持久化消息。
 			plan.until = max(plan.until, message.Seq)
-			tokens -= estimateMessage(message)
+			tokens -= EstimateMessage(message)
 		}
 		if tokens+budget.SummaryOutputTokens <= budget.CompactTarget {
 			break

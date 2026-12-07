@@ -58,6 +58,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	limits := runtime.DefaultLimits()
+	agent := runtime.Runtime{Limits: limits}
+	if err := agent.CheckPrompt(*prompt); err != nil {
+		return err
+	}
 	model, err := qwen.New(cfg.qwenBaseURL, cfg.qwenAPIKey, cfg.qwenModel)
 	if err != nil {
 		return err
@@ -75,12 +80,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if _, err := fmt.Fprintf(stderr, "会话 ID %d\n", id); err != nil {
 		return err
 	}
-	agent := runtime.Runtime{
+	agent = runtime.Runtime{
 		Model: model, Tools: tools.NewRegistry(),
 		Context: workingcontext.Manager{
 			Store: store, SystemPrompt: systemPrompt, Budget: cfg.budget, Summarize: model.Complete,
 		},
-		RunTimeout: 2 * time.Minute, ToolTimeout: 15 * time.Second, MaxSteps: 8,
+		RunTimeout: 2 * time.Minute, ToolTimeout: 15 * time.Second, MaxSteps: 8, Limits: limits,
 	}
 	answer, err := agent.Run(ctx, id, *prompt)
 	if err != nil {

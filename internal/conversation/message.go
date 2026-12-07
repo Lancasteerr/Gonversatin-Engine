@@ -51,6 +51,8 @@ type Receipt struct {
 	Source       ReceiptSource `json:"source"`
 	Status       ReceiptStatus `json:"status"`
 	Content      string        `json:"content"`
+	// ResultTooLarge 表示结果无法交付，Status 仍记录实际执行状态。
+	ResultTooLarge bool `json:"result_too_large,omitempty"`
 }
 
 // ToolResult 由执行器给出。连接中断等无法确认的返回使用 Unconfirmed。

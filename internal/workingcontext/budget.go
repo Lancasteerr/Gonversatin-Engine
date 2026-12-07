@@ -44,7 +44,7 @@ func (b Budget) inputLimit() int { return b.ContextWindowTokens - b.OutputTokens
 func estimateRequest(request conversation.ModelRequest) int {
 	tokens := 16
 	for _, message := range request.Messages {
-		tokens += estimateMessage(message)
+		tokens += EstimateMessage(message)
 	}
 	for _, tool := range request.Tools {
 		tokens += 24 + len(tool.Name) + len(tool.Description) + len(tool.Parameters)
@@ -52,7 +52,8 @@ func estimateRequest(request conversation.ModelRequest) int {
 	return tokens
 }
 
-func estimateMessage(message conversation.Message) int {
+// EstimateMessage 与主请求使用同一套估算，供 Runtime 在追加事件前检查单轮预算。
+func EstimateMessage(message conversation.Message) int {
 	tokens := 16 + len(message.Text)
 	for _, call := range message.ToolCalls {
 		tokens += 24 + len(call.ID) + len(call.Name) + len(call.Arguments)

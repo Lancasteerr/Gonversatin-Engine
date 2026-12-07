@@ -30,6 +30,7 @@ type Runtime struct {
 	RunTimeout  time.Duration
 	ToolTimeout time.Duration
 	MaxSteps    int
+	Limits      Limits
 }
 
 func (r Runtime) Run(ctx context.Context, conversationID int64, prompt string) (string, error) {
@@ -38,6 +39,9 @@ func (r Runtime) Run(ctx context.Context, conversationID int64, prompt string) (
 	}
 	if r.RunTimeout <= 0 || r.ToolTimeout <= 0 || r.MaxSteps <= 0 {
 		return "", errors.New("Runtime 的超时和模型调用上限必须为正数")
+	}
+	if err := r.CheckPrompt(prompt); err != nil {
+		return "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, r.RunTimeout)
 	defer cancel()
@@ -67,6 +71,9 @@ func (r Runtime) run(ctx context.Context, w *workingcontext.WorkingContext, prom
 		}
 		switch answer.Kind {
 		case conversation.AssistantFinal:
+			if !r.Limits.fitsRun(w.CurrentTokens() + workingcontext.EstimateMessage(answer)) {
+				return "", ErrRunTooLarge
+			}
 			if _, err := w.Append(ctx, answer); err != nil {
 				return "", err
 			}

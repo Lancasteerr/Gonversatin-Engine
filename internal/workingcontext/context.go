@@ -43,12 +43,13 @@ type SummaryState struct {
 
 // WorkingContext 只在当前 Run 内使用。消息提交成功后才进入内存上下文。
 type WorkingContext struct {
-	manager Manager
-	journal Journal
-	runID   string
-	summary SummaryState
-	history []conversation.Message
-	current []conversation.Message
+	manager       Manager
+	journal       Journal
+	runID         string
+	summary       SummaryState
+	history       []conversation.Message
+	current       []conversation.Message
+	currentTokens int
 }
 
 func (m Manager) WithRun(ctx context.Context, conversationID int64, run func(*WorkingContext) error) error {
@@ -78,8 +79,12 @@ func (w *WorkingContext) Append(ctx context.Context, message conversation.Messag
 	}
 	message.Seq = seq
 	w.current = append(w.current, message)
+	w.currentTokens += EstimateMessage(message)
 	return seq, nil
 }
+
+// CurrentTokens 返回本轮已提交原始事件的估算开销。
+func (w *WorkingContext) CurrentTokens() int { return w.currentTokens }
 
 // Prepare 在每次主推理前检查完整预算，只有提交摘要后才推进内存游标。
 func (w *WorkingContext) Prepare(ctx context.Context, tools []conversation.ToolDefinition) (conversation.ModelRequest, error) {
