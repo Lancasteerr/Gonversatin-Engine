@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -45,12 +46,21 @@ func integrationStore(t *testing.T) (*Store, *pgx.Conn) {
 		t.Fatal(err)
 	}
 	store.config.RuntimeParams["search_path"] = schema
-	migration, err := os.ReadFile("../../migrations/0001_init.sql")
+	paths, err := filepath.Glob("../../migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admin.Exec(ctx, string(migration)); err != nil {
-		t.Fatal(err)
+	if len(paths) == 0 {
+		t.Fatal("没有找到数据库迁移")
+	}
+	for _, path := range paths {
+		migration, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.Exec(ctx, string(migration)); err != nil {
+			t.Fatalf("应用 %s: %v", path, err)
+		}
 	}
 	return store, admin
 }

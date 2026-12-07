@@ -1,0 +1,270 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"gonversatin/internal/conversation"
+	"gonversatin/internal/dreaming"
+	"gonversatin/internal/shortterm"
+	"gonversatin/internal/workingcontext"
+)
+
+// 添加有稳定 ID 的原始交互，便于检查概要覆盖与真正的 SQL 记录。
+func seedTurns(t *testing.T, store *Store, id int64, first, last int) {
+	t.Helper()
+	err := store.WithRun(t.Context(), id, func(j workingcontext.Journal) error {
+		for i := first; i <= last; i++ {
+			runID := fmt.Sprintf("run%d", i)
+			for _, m := range []conversation.Message{
+				{RunID: runID, Kind: conversation.User, Text: "用户原文 " + runID},
+				{RunID: runID, Kind: conversation.AssistantFinal, Text: "最终回复 " + runID},
+			} {
+				if _, err := j.Append(t.Context(), m); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fakeSummarizer(t *testing.T, label string, calls *int) shortterm.Summarizer {
+	t.Helper()
+	return shortterm.Summarizer{
+		InputTokens: 10000, OutputTokens: 1024, EntryBytes: 240,
+		Complete: func(_ context.Context, req conversation.ModelRequest) (conversation.Message, error) {
+			*calls++
+			if len(req.Tools) != 0 || req.RuntimeContext != "" {
+				t.Fatal("概要请求不得带工具或运行时尾注")
+			}
+			var turns []struct {
+				RunID string `json:"run_id"`
+				User  string `json:"user"`
+			}
+			if err := json.Unmarshal([]byte(req.Messages[1].Text), &turns); err != nil {
+				return conversation.Message{}, err
+			}
+			items := make([]map[string]string, 0, len(turns))
+			for _, turn := range turns {
+				if turn.User != "用户原文 "+turn.RunID {
+					t.Fatalf("概要必须从原文生成，输入为 %+v", turn)
+				}
+				items = append(items, map[string]string{"run_id": turn.RunID, "summary": label + turn.RunID})
+			}
+			body, err := json.Marshal(items)
+			return conversation.Message{Kind: conversation.AssistantFinal, Text: string(body)}, err
+		},
+	}
+}
+
+func TestPostgresRecentMemoryReuseAndDreaming(t *testing.T) {
+	store, admin := integrationStore(t)
+	ctx := t.Context()
+	id, err := store.ResolveConversation(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedTurns(t, store, id, 1, 4)
+	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
+		return j.SaveSummary(ctx, workingcontext.SummaryState{Text: "旧聚合摘要", CompactedUntilSeq: 8, Version: 1, Tokens: 10})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls int
+	manager := workingcontext.Manager{
+		Store: store, Budget: workingcontext.DefaultBudget(), RuntimeLocation: time.UTC, SystemPrompt: "测试",
+		Recent: &workingcontext.RecentMemory{
+			WindowRuns: 24, ShortTermTokens: 1000,
+			Fallback: shortterm.Fallback{Summarizer: fakeSummarizer(t, "临时概要 ", &calls), Timeout: time.Second, MaxRuns: 2},
+		},
+	}
+	verify := func(summary string) {
+		t.Helper()
+		err := manager.WithRun(ctx, id, func(w *workingcontext.WorkingContext) error {
+			if _, err := w.Append(ctx, conversation.Message{Kind: conversation.User, Text: "当前输入"}); err != nil {
+				return err
+			}
+			for range 2 {
+				req, err := w.Prepare(ctx, nil)
+				if err != nil {
+					return err
+				}
+				var combined strings.Builder
+				for _, message := range req.Messages {
+					combined.WriteString(message.Text + "\n")
+				}
+				text := combined.String()
+				if req.RuntimeContext == "" || !strings.Contains(text, summary+"run1") || !strings.Contains(text, summary+"run2") ||
+					!strings.Contains(text, "用户原文 run3") || !strings.Contains(text, "用户原文 run4") ||
+					strings.Contains(text, "用户原文 run1") || strings.Contains(text, "旧聚合摘要") ||
+					strings.Contains(text, "运行时参考时间") || strings.Count(text, summary+"run1") != 1 {
+					t.Fatalf("近期原文、概要或尾注不正确: %s", text)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	verify("临时概要 ")
+	verify("临时概要 ")
+	var cursors, count int
+	err = admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM short_term_progress WHERE conversation_id = $1),
+		(SELECT count(*) FROM short_term_entries WHERE conversation_id = $1 AND source = 'provisional')`, id).Scan(&cursors, &count)
+	if err != nil || calls != 1 || count != 2 || cursors != 0 {
+		t.Fatalf("临时概要应跨 Run 复用且无需游标: 模型调用=%d 条目=%d 游标=%d 错误=%v", calls, count, cursors, err)
+	}
+
+	job := dreaming.ShortTerm{Store: store, Summarizer: fakeSummarizer(t, "后台概要 ", &calls), WindowRuns: 24, BatchRuns: 8}
+	changed, err := job.Run(ctx, id)
+	if err != nil || !changed {
+		t.Fatalf("后台发布失败: %v, %v", changed, err)
+	}
+	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
+		return j.(*journal).SaveProvisional(ctx, 24, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "迟到的临时概要"}})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify("后台概要 ")
+	err = admin.QueryRow(ctx, `SELECT through_seq FROM short_term_progress WHERE conversation_id = $1`, id).Scan(&cursors)
+	if err != nil || cursors != 8 || calls != 2 {
+		t.Fatalf("Dreaming 应独立推进到最后完整轮次: 游标=%d 调用=%d 错误=%v", cursors, calls, err)
+	}
+	changed, err = store.PublishShortTerm(ctx, id, shortterm.Progress{}, 24, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "过期发布"}})
+	if changed || err != nil {
+		t.Fatalf("过期发布不应推进: %v, %v", changed, err)
+	}
+}
+
+func TestPostgresMemoryWindowAndPlans(t *testing.T) {
+	store, admin := integrationStore(t)
+	ctx := t.Context()
+	id, err := store.ResolveConversation(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedTurns(t, store, id, 1, 24)
+	write := func(entries []shortterm.Entry) {
+		t.Helper()
+		if err := store.WithRun(ctx, id, func(j workingcontext.Journal) error {
+			return j.(*journal).SaveProvisional(ctx, 24, entries)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write([]shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "将变旧"}})
+	seedTurns(t, store, id, 25, 25)
+	write([]shortterm.Entry{{RunID: "run25", UserSeq: 49, FinalSeq: 50, Text: "新概要"}})
+	var expired int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM short_term_entries WHERE conversation_id = $1 AND run_id = 'run1'`, id).
+		Scan(&expired); err != nil || expired != 0 {
+		t.Fatalf("后台停机时临时条目仍需有界: %d %v", expired, err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, item := range []struct {
+		key, status string
+		expiry      time.Time
+	}{
+		{"valid", "active", now.Add(time.Hour)}, {"edge", "active", now}, {"done", "completed", now.Add(time.Hour)},
+	} {
+		if err := store.SavePlan(ctx, id, conversation.Plan{Key: item.key, Text: item.key, ExpiresAt: item.expiry}, item.status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
+		journal := j.(*journal)
+		turns, err := journal.RecentTurns(ctx, 24)
+		if err != nil || len(turns) != 24 || turns[0].RunID != "run2" {
+			t.Fatalf("近期窗口错误: %d %v", len(turns), err)
+		}
+		plans, err := journal.ActivePlans(ctx, now, 12)
+		if err != nil || len(plans) != 1 || plans[0].Key != "valid" {
+			t.Fatalf("时效计划筛选错误: %+v %v", plans, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPostgresDreamingBackfillsLargerWindow(t *testing.T) {
+	store, admin := integrationStore(t)
+	ctx := t.Context()
+	id, err := store.ResolveConversation(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedTurns(t, store, id, 1, 4)
+	var calls int
+	job := dreaming.ShortTerm{
+		Store: store, Summarizer: fakeSummarizer(t, "后台概要 ", &calls), WindowRuns: 2, BatchRuns: 8,
+	}
+	if ok, err := job.Run(ctx, id); err != nil || !ok {
+		t.Fatalf("初次整理失败: %v %v", ok, err)
+	}
+	job.WindowRuns = 3
+	pending, err := store.PendingConversations(ctx, false, job.WindowRuns, 10)
+	if err != nil || len(pending) != 1 || pending[0] != id {
+		t.Fatalf("扩大窗口后应重新调度: %v %v", pending, err)
+	}
+	if ok, err := job.Run(ctx, id); err != nil || !ok {
+		t.Fatalf("回填失败: %v %v", ok, err)
+	}
+	var cursor, version, rows int
+	err = admin.QueryRow(ctx, `SELECT through_seq, version,
+		(SELECT count(*) FROM short_term_entries WHERE conversation_id = $1)
+		FROM short_term_progress WHERE conversation_id = $1`, id).Scan(&cursor, &version, &rows)
+	if err != nil || cursor != 8 || version != 2 || rows != 3 || calls != 2 {
+		t.Fatalf("旧轮次回填只更新版本: 游标=%d 版本=%d 行数=%d 调用=%d 错误=%v", cursor, version, rows, calls, err)
+	}
+}
+
+func TestPostgresPreferencesUpdateIndependently(t *testing.T) {
+	store, admin := integrationStore(t)
+	ctx := t.Context()
+	id, err := store.ResolveConversation(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedTurns(t, store, id, 1, 2)
+	job := dreaming.Preferences{
+		Store: store, BatchRuns: 1, InputTokens: 10000, OutputTokens: 1024,
+		Complete: func(_ context.Context, req conversation.ModelRequest) (conversation.Message, error) {
+			body := req.Messages[1].Text
+			text := `[{"op":"upsert","key":"learning","text":"用例题学习","source_seq":1}]`
+			if strings.Contains(body, "用户原文 run2") {
+				text = `[{"op":"upsert","key":"learning","text":"用小项目学习","source_seq":3}]`
+			}
+			return conversation.Message{Kind: conversation.AssistantFinal, Text: text}, nil
+		},
+	}
+	for range 2 {
+		if ok, err := job.Run(ctx, id); err != nil || !ok {
+			t.Fatalf("长期偏好发布失败: %v %v", ok, err)
+		}
+	}
+	pending, err := store.PendingConversations(ctx, true, 24, 10)
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("追平后仍有长期作业: %v %v", pending, err)
+	}
+	var cursor, shortVersions int
+	var content string
+	err = admin.QueryRow(ctx, `SELECT through_seq, preferences->0->>'text',
+		(SELECT count(*) FROM short_term_progress WHERE conversation_id = $1)
+		FROM preference_snapshots WHERE conversation_id = $1`, id).Scan(&cursor, &content, &shortVersions)
+	if err != nil || cursor != 4 || content != "用小项目学习" || shortVersions != 0 {
+		t.Fatalf("偏好应更新且短期游标独立: %d %s %d %v", cursor, content, shortVersions, err)
+	}
+}
