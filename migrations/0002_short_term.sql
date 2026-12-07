@@ -22,6 +22,7 @@ CREATE TABLE short_term_entries (
 CREATE TABLE short_term_progress (
     conversation_id bigint PRIMARY KEY REFERENCES conversations (id),
     through_seq bigint NOT NULL CHECK (through_seq > 0),
+    version bigint NOT NULL CHECK (version > 0),
     FOREIGN KEY (conversation_id, through_seq) REFERENCES messages (conversation_id, seq)
 );
 

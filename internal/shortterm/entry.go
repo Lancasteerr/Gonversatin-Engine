@@ -6,4 +6,17 @@ type Entry struct {
 	UserSeq  int64
 	FinalSeq int64
 	Text     string
+	Source   string
+}
+
+const (
+	DreamingSource    = "dreaming"
+	ProvisionalSource = "provisional"
+	DefaultEntryBytes = 240
+)
+
+// Progress 区分同一游标上的补录发布与游标向前推进。
+type Progress struct {
+	ThroughSeq int64
+	Version    int64
 }

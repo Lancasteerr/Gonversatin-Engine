@@ -32,5 +32,7 @@ func (f Fallback) Fill(ctx context.Context, store ProvisionalWriter, window int,
 	}
 	// 固定写入顺序，与 Dreaming 取行顺序相同。
 	slices.Reverse(entries)
-	return store.SaveProvisional(bounded, window, entries)
+	writeCtx, stopWrite := context.WithTimeout(ctx, 2*time.Second)
+	defer stopWrite()
+	return store.SaveProvisional(writeCtx, window, entries)
 }

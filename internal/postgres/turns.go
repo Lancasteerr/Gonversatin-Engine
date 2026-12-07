@@ -28,7 +28,7 @@ func windowStart(ctx context.Context, db memoryReader, id int64, window int) (in
 }
 
 // readTurns 按最终回复序号顺序读取完整交互。历史超长文本仅截取整理所需的输入。
-func readTurns(ctx context.Context, db memoryReader, id, after, first int64, limit int) ([]conversation.Turn, error) {
+func readTurns(ctx context.Context, db memoryReader, id, after, first int64, limit int, backfill bool) ([]conversation.Turn, error) {
 	rows, err := db.Query(ctx, `
 		SELECT final.run_id, original.seq, final.seq, final.created_at,
 			left(coalesce(original.content->>'text', ''), 8192), left(coalesce(final.content->>'text', ''), 8192)
@@ -39,8 +39,12 @@ func readTurns(ctx context.Context, db memoryReader, id, after, first int64, lim
 				AND kind = 'user' AND seq < final.seq ORDER BY seq LIMIT 1
 		) AS original ON true
 		WHERE final.conversation_id = $1 AND final.kind = 'assistant_final'
-			AND final.seq > $2 AND final.seq >= $3
-		ORDER BY final.seq LIMIT $4`, id, after, first, limit)
+			AND final.seq >= $3
+			AND (final.seq > $2 OR ($5 AND NOT EXISTS (
+				SELECT 1 FROM short_term_entries AS st WHERE st.conversation_id = final.conversation_id
+					AND st.run_id = final.run_id AND st.source = 'dreaming'
+			)))
+		ORDER BY final.seq LIMIT $4`, id, after, first, limit, backfill)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +65,7 @@ func (j *journal) RecentTurns(ctx context.Context, window int) ([]conversation.T
 	if err != nil {
 		return nil, err
 	}
-	return readTurns(ctx, j.conn, j.conversationID, 0, first, window)
+	return readTurns(ctx, j.conn, j.conversationID, 0, first, window, false)
 }
 
 // RawRuns 只读取组装器考虑保留的完整 Run，由调用者选择是否注入。
