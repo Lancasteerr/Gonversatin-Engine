@@ -12,6 +12,7 @@ import (
 type Observation struct {
 	RawRuns             int
 	ShortTermGaps       int
+	SkippedGaps         int // 本次尝试后仍缺失的候选轮次。
 	DreamingPending     int
 	ReusableProvisional int
 	TemporaryAttempted  bool

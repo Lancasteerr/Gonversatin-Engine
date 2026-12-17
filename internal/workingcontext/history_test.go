@@ -43,3 +43,20 @@ func TestOneWayHistoryBudget(t *testing.T) {
 		t.Fatal("概要边界错误")
 	}
 }
+
+// 缺口未补齐时仍能使用早期概要，补齐后优先保留更新的条目。
+func TestSummaryGap(t *testing.T) {
+	var h historySelection
+	for _, seq := range []int64{5, 4, 2, 1} {
+		h.addSummary(shortterm.Entry{FinalSeq: seq, Text: "x"}, 500)
+	}
+	limit := h.summaryCost
+	h.mergeSummaries(nil, limit)
+	if len(h.summaries) != 4 || h.summaries[3].FinalSeq != 1 {
+		t.Fatal(h.summaries)
+	}
+	h.mergeSummaries([]shortterm.Entry{{FinalSeq: 3, Text: "x"}}, limit)
+	if h.summaryCost != limit || len(h.summaries) != 4 || h.summaries[2].FinalSeq != 3 || h.summaries[3].FinalSeq != 2 {
+		t.Fatal(h.summaries)
+	}
+}

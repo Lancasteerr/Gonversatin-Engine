@@ -300,6 +300,10 @@ func TestHistoryPages(t *testing.T) {
 		if err := db.SaveProvisional(ctx, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "一"}, {RunID: "run33", UserSeq: 65, FinalSeq: 66, Text: "末"}}); err != nil {
 			return err
 		}
+		gaps, err := db.MissingTurns(ctx, 2, 66, 2)
+		if err != nil || len(gaps) != 2 || gaps[0].RunID != "run31" || gaps[1].RunID != "run32" {
+			t.Fatalf("近期缺口 %v %v", gaps, err)
+		}
 		before = 0
 		for _, want := range []int64{66, 2} {
 			page, err := db.SummaryPage(ctx, before, 1)

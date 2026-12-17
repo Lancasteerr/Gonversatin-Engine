@@ -49,6 +49,31 @@ func readTurns(ctx context.Context, db memoryReader, id, after, first int64, lim
 		return nil, err
 	}
 	defer rows.Close()
+	return scanTurns(rows)
+}
+
+// MissingTurns 仅为可进入概要区的近期缺口读取压缩输入，升序交给前台补齐。
+func (j *journal) MissingTurns(ctx context.Context, after, before int64, limit int) ([]conversation.Turn, error) {
+	rows, err := j.conn.Query(ctx, `
+ WITH gaps AS (
+ SELECT seq,run_id,created_at,content FROM messages m
+ WHERE conversation_id=$1 AND kind='assistant_final' AND seq>$2 AND seq<$3
+ AND NOT EXISTS (SELECT 1 FROM short_term_entries e WHERE e.conversation_id=$1 AND e.run_id=m.run_id)
+ ORDER BY seq DESC LIMIT $4
+ )
+ SELECT g.run_id,u.seq,g.seq,g.created_at,left(coalesce(u.content->>'text',''),8192),left(coalesce(g.content->>'text',''),8192)
+ FROM gaps g JOIN LATERAL (
+ SELECT seq,content FROM messages WHERE conversation_id=$1 AND run_id=g.run_id
+ AND kind='user' AND seq<g.seq ORDER BY seq LIMIT 1
+ ) u ON true ORDER BY g.seq`, j.conversationID, after, j.historyBefore(before), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanTurns(rows)
+}
+
+func scanTurns(rows pgx.Rows) ([]conversation.Turn, error) {
 	var turns []conversation.Turn
 	for rows.Next() {
 		var turn conversation.Turn
