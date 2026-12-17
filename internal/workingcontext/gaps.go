@@ -40,15 +40,9 @@ func (h *historySelection) fillGaps(ctx context.Context, db gapStore, f shortter
 	// 即使前台失败，后台也可能已发布同一轮的正式概要。
 	entries, err := db.ReadShortTerm(ctx, turnIDs(gaps))
 	if err != nil {
+		// 临时结果重读失败时保留已选历史，父请求取消仍需向上传递。
+		stats.TemporaryFailed = true
 		return ctx.Err()
-	}
-	for i := range entries {
-		for _, t := range gaps {
-			if entries[i].RunID == t.RunID {
-				entries[i].CompletedAt = t.CompletedAt
-				break
-			}
-		}
 	}
 	stats.SkippedGaps -= len(entries)
 	h.mergeSummaries(entries, limit)

@@ -14,6 +14,7 @@
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0001_init.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0002_short_term.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0003_preferences_and_plans.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0004_history_pages.sql
 go run ./cmd/chat --prompt "请调用 multiply 计算 17 乘以 23"
 go run ./cmd/chat --conversation 1 --prompt "刚才的乘积是多少？"
 ```
@@ -38,18 +39,11 @@ go run ./cmd/plan --conversation 1 --key review --text "整理待审资料" --ex
 | --- | ---: |
 | `QWEN_CONTEXT_WINDOW` | 32768 |
 | `QWEN_MAX_OUTPUT_TOKENS` | 2048 |
-| `CONTEXT_MEMORY_ENABLED` | true |
-| `CONTEXT_SHORT_TERM_MESSAGES` | 48 |
-| `CONTEXT_SHORT_TERM_TOKENS` | 2400 |
 | `CONTEXT_RUNTIME_CONTEXT_ENABLED` | false |
 | `CONTEXT_TIMEZONE` | UTC |
-| `CONTEXT_METRICS_ENABLED` | false |
-| `CONTEXT_COMPACT_THRESHOLD` | 24576 |
-| `CONTEXT_COMPACT_TARGET` | 16384 |
-| `CONTEXT_KEEP_RECENT_RUNS` | 2 |
 | `CONTEXT_SUMMARY_OUTPUT_TOKENS` | 1024 |
 
-[上下文预算](docs/zh-CN/context/context-budget.md)说明输入限制与原文保留策略。`CONTEXT_MEMORY_ENABLED=false` 启用旧摘要路径，`CONTEXT_COMPACT_THRESHOLD` 和 `CONTEXT_COMPACT_TARGET` 仅用于该路径。开启 `CONTEXT_METRICS_ENABLED` 后，stderr 输出窗口覆盖、临时概要统计和耗时。
+[上下文预算](docs/zh-CN/context/context-budget.md)按模型窗口分配。近期原文最多占 30%，概要占 20% 并可使用原文余量。聊天始终启用记忆，stderr 输出预算、临时概要统计和耗时。
 
 ## 验证
 

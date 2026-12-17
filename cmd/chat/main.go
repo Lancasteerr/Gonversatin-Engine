@@ -81,27 +81,21 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	manager := workingcontext.Manager{
-		Store: store, SystemPrompt: systemPrompt, Budget: cfg.budget, Summarize: model.Complete,
+		Store: store, SystemPrompt: systemPrompt, Budget: cfg.budget,
 		RuntimeLocation: cfg.runtimeLocation,
 	}
-	if cfg.metrics {
-		manager.Observe = func(m workingcontext.Observation) {
-			fmt.Fprintf(stderr, "上下文 raw_runs=%d raw_tokens=%d summary_tokens=%d gaps=%d skipped_candidates=%d reusable_provisional=%d temporary_attempted=%t temporary_failed=%t temporary_ms=%d over_budget=%t\n",
-				m.RawRuns, m.RawTokens, m.SummaryTokens, m.ShortTermGaps, m.SkippedGaps, m.ReusableProvisional,
-				m.TemporaryAttempted, m.TemporaryFailed, m.TemporaryDuration.Milliseconds(), m.OverBudget)
-		}
+
+	manager.Observe = func(m workingcontext.Observation) {
+		fmt.Fprintf(stderr, "上下文 raw_runs=%d raw_tokens=%d summary_tokens=%d gaps=%d skipped_candidates=%d reusable_provisional=%d temporary_attempted=%t temporary_failed=%t temporary_ms=%d over_budget=%t\n",
+			m.RawRuns, m.RawTokens, m.SummaryTokens, m.ShortTermGaps, m.SkippedGaps, m.ReusableProvisional,
+			m.TemporaryAttempted, m.TemporaryFailed, m.TemporaryDuration.Milliseconds(), m.OverBudget)
 	}
-	if cfg.recent {
-		manager.Recent = &workingcontext.RecentMemory{
-			WindowRuns: cfg.windowRuns, ShortTermTokens: cfg.shortTokens, PreferenceTokens: 2400, PlanTokens: 1200,
-			Fallback: shortterm.Fallback{
-				Summarizer: shortterm.Summarizer{
-					Complete: model.Complete, InputTokens: cfg.budget.ContextWindowTokens - cfg.budget.SummaryOutputTokens,
-					OutputTokens: cfg.budget.SummaryOutputTokens, EntryBytes: shortterm.DefaultEntryBytes,
-				},
-				Timeout: 5 * time.Second, MaxRuns: 2,
-			},
-		}
+	manager.Fallback = shortterm.Fallback{
+		Summarizer: shortterm.Summarizer{
+			Complete: model.Complete, InputTokens: cfg.budget.ContextWindowTokens - cfg.budget.SummaryOutputTokens,
+			OutputTokens: cfg.budget.SummaryOutputTokens, EntryBytes: shortterm.DefaultEntryBytes,
+		},
+		Timeout: 5 * time.Second, MaxRuns: 2,
 	}
 	agent := runtime.Runtime{
 		Model: model, Tools: tools.NewRegistry(), Context: manager,
@@ -109,9 +103,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	start := time.Now()
 	answer, err := agent.Run(ctx, id, *prompt)
-	if cfg.metrics {
-		fmt.Fprintf(stderr, "聊天 run_ms=%d success=%t\n", time.Since(start).Milliseconds(), err == nil)
-	}
+
+	fmt.Fprintf(stderr, "聊天 run_ms=%d success=%t\n", time.Since(start).Milliseconds(), err == nil)
 	if err != nil {
 		return err
 	}

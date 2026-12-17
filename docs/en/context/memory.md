@@ -13,7 +13,7 @@ Memory belongs to a conversation. Two conversations maintain separate preference
 
 ## Short-term window
 
-`CONTEXT_SHORT_TERM_MESSAGES` defaults to 48. Each turn counts as two messages, so the window covers the last 24 completed exchanges. Tool messages do not count toward that limit. The [budget](context-budget.md) controls how much fits in a request.
+Raw runs and summaries are paged separately according to the [budget](context-budget.md). Summary selection starts just before the oldest selected raw run. Gaps left after provisional summarization do not block earlier summaries.
 
 A gap occurs when a turn has neither selected raw messages nor a summary. Once per run at most, `chat` tries to summarize the two newest gaps with a five-second generation timeout. On failure it continues with the data already loaded. Saved provisional summaries remain reusable across runs until [Dreaming](../dreaming/dreaming.md) publishes replacements.
 

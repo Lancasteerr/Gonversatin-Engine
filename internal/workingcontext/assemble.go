@@ -10,21 +10,27 @@ import (
 	"gonversatin/internal/conversation"
 )
 
-// prepareRecent 每步重新核算当前请求，历史只在首次推理时向前扩展。
-func (w *WorkingContext) prepareRecent(ctx context.Context, tools []conversation.ToolDefinition) (request conversation.ModelRequest, err error) {
+// Prepare 每步重新核算当前请求，历史只在首次推理时向前扩展。
+func (w *WorkingContext) Prepare(ctx context.Context, tools []conversation.ToolDefinition) (request conversation.ModelRequest, err error) {
+	if err = ctx.Err(); err != nil {
+		return conversation.ModelRequest{}, err
+	}
 	var stats Observation
 	if w.manager.Observe != nil {
 		defer func() { w.observeRecent(stats, err) }()
 	}
 	now := time.Now()
-	r, b := w.recent, w.manager.Budget
+	b := w.manager.Budget
 	system := []conversation.Message{{Kind: conversation.System, Text: w.manager.SystemPrompt}}
-	request = conversation.ModelRequest{Messages: slices.Concat(system, w.current), Tools: tools, MaxOutputTokens: b.OutputTokens, RuntimeContext: w.manager.runtimeTail(now)}
+	request = conversation.ModelRequest{
+		Messages: slices.Concat(system, w.current), Tools: tools,
+		MaxOutputTokens: b.OutputTokens, RuntimeContext: w.manager.runtimeTail(now),
+	}
 	remaining := b.inputLimit() - request.EstimatedTokens()
 	if remaining < 0 {
 		return conversation.ModelRequest{}, fmt.Errorf("%w（必需输入超出 %d）", ErrBudgetExceeded, -remaining)
 	}
-	recovery := r.recovery
+	recovery := w.recovery
 	if !takeMessages(recovery, &remaining) {
 		recovery = nil
 	}
@@ -39,25 +45,25 @@ func (w *WorkingContext) prepareRecent(ctx context.Context, tools []conversation
 		}
 	}
 	total, raw := b.historyLimits(remaining)
-	if r.selected == nil {
+	if w.selected == nil {
 		h := new(historySelection)
-		if err = h.selectRaw(ctx, r.journal, raw); err != nil {
+		if err = h.selectRaw(ctx, w.journal, raw); err != nil {
 			return conversation.ModelRequest{}, err
 		}
-		if err = h.selectSummaries(ctx, r.journal, total); err != nil {
+		if err = h.selectSummaries(ctx, w.journal, total); err != nil {
 			return conversation.ModelRequest{}, err
 		}
-		if err = h.fillGaps(ctx, r.journal, w.manager.Recent.Fallback, total, &stats); err != nil {
+		if err = h.fillGaps(ctx, w.journal, w.manager.Fallback, total, &stats); err != nil {
 			return conversation.ModelRequest{}, err
 		}
-		r.selected = h
-	} else if err = r.selected.shrink(ctx, r.journal, total); err != nil {
+		w.selected = h
+	} else if err = w.selected.shrink(ctx, w.journal, total); err != nil {
 		return conversation.ModelRequest{}, err
 	}
 	if err = ctx.Err(); err != nil {
 		return conversation.ModelRequest{}, err
 	}
-	request.Messages = slices.Concat(system, prefix, r.selected.messages(), recovery, w.current)
+	request.Messages = slices.Concat(system, prefix, w.selected.messages(), recovery, w.current)
 	if request.EstimatedTokens() > b.inputLimit() {
 		return conversation.ModelRequest{}, ErrBudgetExceeded
 	}

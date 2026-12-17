@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gonversatin/internal/conversation"
+	"gonversatin/internal/shortterm"
 	"gonversatin/internal/workingcontext"
 )
 
@@ -36,10 +37,28 @@ func (j *testJournal) WithRun(_ context.Context, _ int64, fn func(workingcontext
 	return fn(j)
 }
 
-func (j *testJournal) Load(context.Context) (workingcontext.History, error) {
-	return workingcontext.History{Messages: j.messages}, nil
+// 单轮执行测试不提供历史数据。
+func (*testJournal) InterruptedRun(context.Context) ([]conversation.Message, error) { return nil, nil }
+func (*testJournal) RunPage(context.Context, int64, int) ([]conversation.Turn, error) {
+	return nil, nil
 }
-func (*testJournal) SaveSummary(context.Context, workingcontext.SummaryState) error { return nil }
+func (*testJournal) SummaryPage(context.Context, int64, int) ([]shortterm.Entry, error) {
+	return nil, nil
+}
+func (*testJournal) RawRuns(context.Context, []string) ([]conversation.Message, error) {
+	return nil, nil
+}
+func (*testJournal) ReadShortTerm(context.Context, []string) ([]shortterm.Entry, error) {
+	return nil, nil
+}
+func (*testJournal) MissingTurns(context.Context, int64, int64, int) ([]conversation.Turn, error) {
+	return nil, nil
+}
+func (*testJournal) SaveProvisional(context.Context, []shortterm.Entry) error       { return nil }
+func (*testJournal) Preferences(context.Context) ([]conversation.Preference, error) { return nil, nil }
+func (*testJournal) ActivePlans(context.Context, time.Time, int) ([]conversation.Plan, error) {
+	return nil, nil
+}
 
 func (j *testJournal) Append(_ context.Context, m conversation.Message) (int64, error) {
 	if m.Kind == j.failKind {
@@ -147,8 +166,7 @@ func TestOversizedToolResultStopsBeforeNextModelCall(t *testing.T) {
 	journal := &testJournal{}
 	steps := 0
 	content := strings.Repeat("原始结果", 400)
-	budget := workingcontext.Budget{ContextWindowTokens: 1024, OutputTokens: 100, CompactThreshold: 800, CompactTarget: 500,
-		KeepRecentRuns: 1, SummaryOutputTokens: 100}
+	budget := workingcontext.Budget{ContextWindowTokens: 1024, OutputTokens: 100, SummaryOutputTokens: 100}
 	r := Runtime{
 		Context:    workingcontext.Manager{Store: journal, Budget: budget},
 		RunTimeout: time.Second, ToolTimeout: time.Second, MaxSteps: 2,

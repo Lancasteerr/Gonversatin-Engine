@@ -2,10 +2,10 @@
 
 [Docs](../README.md) · [简体中文](../../zh-CN/context/working-context.md)
 
-A `WorkingContext` lives for one run. It opens with recent completed turns, candidate raw messages and any tool records needed for recovery from the previous run.
+Each run loads any interrupted tool batch from the previous run into its own working context.
 
 - `Append` commits a message, adds the sequenced message to the current run and updates its estimated cost.
-- `Prepare` reloads summaries, preferences and active plans before each main model call and combines them with committed messages from this run.
+- The first `Prepare` selects history. Later calls reuse it, refresh preferences, plans and current input, and shrink history when necessary.
 
 ## Input order
 
@@ -22,8 +22,6 @@ Tool definitions and the output limit travel separately in the request. [Budget 
 
 ## One representation per run
 
-Suppose three runs have finished and the second calculated `17 × 23`. A fourth prompt asks for the product. Given enough space, the request includes a summary of run one and the original messages from runs two and three. Even if summaries exist for all three, the assembler skips the last two summaries by `run_id`.
-
-Set `CONTEXT_MEMORY_ENABLED=false` to use the legacy path with a cumulative summary and raw messages after the compaction cursor.
+If only runs two and three fit as raw messages, only run one is eligible for a summary. The next run recalculates this boundary.
 
 Source · [internal/workingcontext/context.go](../../../internal/workingcontext/context.go) · [internal/workingcontext/recent.go](../../../internal/workingcontext/recent.go) · [internal/workingcontext/assemble.go](../../../internal/workingcontext/assemble.go)

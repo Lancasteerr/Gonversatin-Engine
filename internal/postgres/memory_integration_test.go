@@ -73,22 +73,13 @@ func TestPostgresRecentMemoryReuseAndDreaming(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedTurns(t, store, id, 1, 4)
-	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
-		return j.SaveSummary(ctx, workingcontext.SummaryState{Text: "旧聚合摘要", CompactedUntilSeq: 8, Version: 1, Tokens: 10})
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	var calls int
 	manager := workingcontext.Manager{
 		Store: store, Budget: workingcontext.DefaultBudget(), RuntimeLocation: time.UTC, SystemPrompt: "测试",
-		Recent: &workingcontext.RecentMemory{
-			WindowRuns: 24, ShortTermTokens: 1000,
-			Fallback: shortterm.Fallback{Summarizer: fakeSummarizer(t, "临时概要 ", &calls), Timeout: time.Second, MaxRuns: 2},
-		},
+		Fallback: shortterm.Fallback{Summarizer: fakeSummarizer(t, "临时概要 ", &calls), Timeout: time.Second, MaxRuns: 2},
 	}
 	// 小窗口刚好容纳两轮原文，剩余空间用于临时概要。
-	manager.Budget = workingcontext.Budget{ContextWindowTokens: 600, OutputTokens: 80, SummaryOutputTokens: 80, CompactThreshold: 450, CompactTarget: 300}
+	manager.Budget = workingcontext.Budget{ContextWindowTokens: 600, OutputTokens: 80, SummaryOutputTokens: 80}
 	verify := func(summary string) {
 		t.Helper()
 		err := manager.WithRun(ctx, id, func(w *workingcontext.WorkingContext) error {
@@ -107,7 +98,7 @@ func TestPostgresRecentMemoryReuseAndDreaming(t *testing.T) {
 				text := combined.String()
 				if req.RuntimeContext == "" || !strings.Contains(text, summary+"run1") || !strings.Contains(text, summary+"run2") ||
 					!strings.Contains(text, "用户原文 run3") || !strings.Contains(text, "用户原文 run4") ||
-					strings.Contains(text, "用户原文 run1") || strings.Contains(text, "旧聚合摘要") ||
+					strings.Contains(text, "用户原文 run1") ||
 					strings.Contains(text, "运行时参考时间") || strings.Count(text, summary+"run1") != 1 {
 					t.Fatalf("近期原文、概要或尾注不正确: %s", text)
 				}
@@ -168,10 +159,10 @@ func TestPostgresMemoryWindowAndPlans(t *testing.T) {
 	write([]shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "将变旧"}})
 	seedTurns(t, store, id, 25, 25)
 	write([]shortterm.Entry{{RunID: "run25", UserSeq: 49, FinalSeq: 50, Text: "新概要"}})
-	var expired int
+	var retained int
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM short_term_entries WHERE conversation_id = $1 AND run_id = 'run1'`, id).
-		Scan(&expired); err != nil || expired != 1 {
-		t.Fatalf("旧临时概要应保留: %d %v", expired, err)
+		Scan(&retained); err != nil || retained != 1 {
+		t.Fatalf("旧临时概要应保留: %d %v", retained, err)
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	for _, item := range []struct {
@@ -186,10 +177,6 @@ func TestPostgresMemoryWindowAndPlans(t *testing.T) {
 	}
 	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
 		journal := j.(*journal)
-		turns, err := journal.RecentTurns(ctx, 24)
-		if err != nil || len(turns) != 24 || turns[0].RunID != "run2" {
-			t.Fatalf("近期窗口错误: %d %v", len(turns), err)
-		}
 		plans, err := journal.ActivePlans(ctx, now, 12)
 		if err != nil || len(plans) != 1 || plans[0].Key != "valid" {
 			t.Fatalf("时效计划筛选错误: %+v %v", plans, err)
@@ -201,7 +188,7 @@ func TestPostgresMemoryWindowAndPlans(t *testing.T) {
 	}
 }
 
-func TestPostgresDreamingBackfillsLargerWindow(t *testing.T) {
+func TestPostgresDreamingBackfillsOldGap(t *testing.T) {
 	store, admin := integrationStore(t)
 	ctx := t.Context()
 	id, err := store.ResolveConversation(ctx, 0)
@@ -222,7 +209,7 @@ func TestPostgresDreamingBackfillsLargerWindow(t *testing.T) {
 	}
 	pending, err := store.PendingConversations(ctx, false, 10)
 	if err != nil || len(pending) != 1 || pending[0] != id {
-		t.Fatalf("扩大窗口后应重新调度: %v %v", pending, err)
+		t.Fatalf("旧缺口应重新调度: %v %v", pending, err)
 	}
 	if ok, err := job.Run(ctx, id); err != nil || !ok {
 		t.Fatalf("回填失败: %v %v", ok, err)
@@ -283,6 +270,28 @@ func TestHistoryPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedTurns(t, store, id, 1, 33)
+	// 同一组原文在小窗口只保留 2 轮，扩窗后应跨过两页并完整保留 33 轮。
+	for _, tc := range []struct{ window, runs int }{{600, 2}, {32768, 33}} {
+		var got workingcontext.Observation
+		manager := workingcontext.Manager{
+			Store:   store,
+			Budget:  workingcontext.Budget{ContextWindowTokens: tc.window, OutputTokens: 80, SummaryOutputTokens: 80},
+			Observe: func(stats workingcontext.Observation) { got = stats },
+		}
+		err = manager.WithRun(ctx, id, func(w *workingcontext.WorkingContext) error {
+			req, err := w.Prepare(ctx, nil)
+			if err != nil {
+				return err
+			}
+			if len(req.Messages) != 1+2*tc.runs || got.RawRuns != tc.runs || got.RawTokens > tc.window*3/10 || got.SummaryTokens != 0 {
+				t.Fatalf("窗口 %d 未按预算选择原文 %+v", tc.window, got)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
 		db := j.(*journal)
 		var before int64
@@ -341,13 +350,13 @@ func TestHistoryGapAndShrink(t *testing.T) {
 		t.Fatal(err)
 	}
 	var calls int
-	manager := workingcontext.Manager{Store: store, Budget: workingcontext.Budget{ContextWindowTokens: 600, OutputTokens: 80, SummaryOutputTokens: 80, CompactThreshold: 450, CompactTarget: 300},
-		Recent: &workingcontext.RecentMemory{Fallback: shortterm.Fallback{MaxRuns: 2, Timeout: time.Second, Summarizer: shortterm.Summarizer{
+	manager := workingcontext.Manager{Store: store, Budget: workingcontext.Budget{ContextWindowTokens: 600, OutputTokens: 80, SummaryOutputTokens: 80},
+		Fallback: shortterm.Fallback{MaxRuns: 2, Timeout: time.Second, Summarizer: shortterm.Summarizer{
 			InputTokens: 4096, OutputTokens: 512, Complete: func(context.Context, conversation.ModelRequest) (conversation.Message, error) {
 				calls++
 				return conversation.Message{}, context.DeadlineExceeded
 			},
-		}}}}
+		}}}
 	err = manager.WithRun(ctx, id, func(w *workingcontext.WorkingContext) error {
 		for i := range 3 {
 			if i == 1 {

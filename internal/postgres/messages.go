@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"gonversatin/internal/conversation"
-	"gonversatin/internal/workingcontext"
 )
 
 type journal struct {
@@ -15,23 +14,6 @@ type journal struct {
 	conversationID int64
 	startSeq       int64
 	nextSeq        int64
-}
-
-// Load 按真实消息序号读取持久化历史，包含中断 Run 已提交的消息。
-func (j *journal) Load(ctx context.Context) (workingcontext.History, error) {
-	summary, err := j.loadSummary(ctx)
-	if err != nil {
-		return workingcontext.History{}, err
-	}
-	rows, err := j.conn.Query(ctx, `
-		SELECT seq, run_id, kind, content FROM messages
-		WHERE conversation_id = $1 AND seq > $2 ORDER BY seq`, j.conversationID, summary.CompactedUntilSeq)
-	if err != nil {
-		return workingcontext.History{}, err
-	}
-	defer rows.Close()
-	messages, err := decodeMessages(rows)
-	return workingcontext.History{Summary: summary, Messages: messages}, err
 }
 
 // Append 单条提交。assistant 消息和整份 pending 列表位于同一个 JSONB 事件。

@@ -42,7 +42,7 @@ func (s *Store) PreferenceBatch(ctx context.Context, id int64, limit int) (int64
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	turns, err := readTurns(ctx, conn, id, previous, 0, limit, false)
+	turns, err := readTurns(ctx, conn, id, previous, limit, false)
 	return previous, old, turns, err
 }
 

@@ -2,10 +2,10 @@
 
 [文档目录](../README.md) · [English](../../en/context/working-context.md)
 
-一个 `WorkingContext` 服务于一个 Run。启动时加载近期完整交互、候选原文和上一轮的工具恢复记录。
+每个 Run 创建独立的工作上下文，启动时读取上一轮中断的工具批次。
 
 - `Append` 先提交消息，再把带序号的消息加入当前 Run，累计估算开销。
-- `Prepare` 在每次主模型调用前重读概要、偏好和有效计划，与本轮已提交的消息一起组装请求。
+- 首次调用 `Prepare` 时按预算选择历史。后续推理复用已选历史，每次刷新偏好、有效计划及当前轮输入，空间不足时收缩历史。
 
 ## 模型看到的顺序
 
@@ -22,8 +22,6 @@
 
 ## 同一轮历史只出现一次
 
-假设前三轮都已完成，第二轮计算了 `17 × 23`。第四轮追问乘积时，若预算充足，请求会带上第一轮概要和第二、三轮原文。即使三轮都有概要，组装器也会按 `run_id` 跳过第二、三轮的概要。
-
-设置 `CONTEXT_MEMORY_ENABLED=false` 可切换到旧路径，使用累计摘要和压缩游标之后的原文。
+例如原文区恰好容纳第 2、3 轮，即使三轮均有概要，概要区也只考虑第 1 轮。下一轮会重新计算边界。
 
 源码 · [internal/workingcontext/context.go](../../../internal/workingcontext/context.go) · [internal/workingcontext/recent.go](../../../internal/workingcontext/recent.go) · [internal/workingcontext/assemble.go](../../../internal/workingcontext/assemble.go)

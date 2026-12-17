@@ -15,7 +15,7 @@ func TestLoadConfigPrecedence(t *testing.T) {
 	file := "\xef\xbb\xbfDATABASE_URL=postgres://file/database\r\n" +
 		"QWEN_BASE_URL=https://qwen.example/compatible-mode/v1\r\n" +
 		"DASHSCOPE_API_KEY='fixture#key'\r\nQWEN_MODEL=qwen-file\r\n" +
-		"QWEN_MAX_OUTPUT_TOKENS=1000\r\nCONTEXT_KEEP_RECENT_RUNS=3\r\n"
+		"QWEN_MAX_OUTPUT_TOKENS=1000\r\nCONTEXT_SUMMARY_OUTPUT_TOKENS=512\r\n"
 	if err := os.WriteFile(path, []byte(file), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -32,8 +32,7 @@ func TestLoadConfigPrecedence(t *testing.T) {
 	}
 	if cfg.databaseURL != env["DATABASE_URL"] || cfg.qwenModel != "qwen-file" ||
 		cfg.qwenBaseURL != "https://qwen.example/compatible-mode/v1" || cfg.qwenAPIKey != "fixture#key" ||
-		cfg.budget.OutputTokens != 1500 || cfg.budget.KeepRecentRuns != 3 ||
-		cfg.budget.CompactThreshold != workingcontext.DefaultBudget().CompactThreshold {
+		cfg.budget.OutputTokens != 1500 || cfg.budget.SummaryOutputTokens != 512 || cfg.runtimeLocation != nil {
 		t.Fatal("应按进程环境、文件、默认值的顺序读取配置")
 	}
 }

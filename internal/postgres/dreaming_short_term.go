@@ -24,9 +24,9 @@ func (s *Store) ShortTermBatch(ctx context.Context, id int64, limit int) (shortt
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return previous, nil, err
 	}
-	turns, err := readTurns(ctx, conn, id, previous.ThroughSeq, 0, limit, false)
+	turns, err := readTurns(ctx, conn, id, previous.ThroughSeq, limit, false)
 	if err == nil && len(turns) == 0 && previous.ThroughSeq > 0 {
-		turns, err = readTurns(ctx, conn, id, previous.ThroughSeq, 0, limit, true)
+		turns, err = readTurns(ctx, conn, id, previous.ThroughSeq, limit, true)
 	}
 	return previous, turns, err
 }

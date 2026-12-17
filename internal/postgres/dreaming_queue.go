@@ -6,16 +6,16 @@ const pendingShortTerm = `
 	SELECT c.id FROM conversations c
 	LEFT JOIN short_term_progress st ON st.conversation_id = c.id
 	JOIN LATERAL (
-		SELECT final.created_at, final.seq <= coalesce(st.through_seq,0) AS backfill
- FROM messages final
- WHERE final.conversation_id=c.id AND final.kind='assistant_final'
- AND (final.seq > coalesce(st.through_seq, 0) OR NOT EXISTS (
- SELECT 1 FROM short_term_entries e WHERE e.conversation_id = c.id
- AND e.run_id = final.run_id AND e.source = 'dreaming'
- ))
- ORDER BY final.seq DESC LIMIT 1
- ) AS pending ON true
- ORDER BY pending.backfill, pending.created_at, c.id LIMIT $1`
+		SELECT final.created_at, final.seq <= coalesce(st.through_seq, 0) AS backfill
+		FROM messages final
+		WHERE final.conversation_id = c.id AND final.kind = 'assistant_final'
+			AND (final.seq > coalesce(st.through_seq, 0) OR NOT EXISTS (
+				SELECT 1 FROM short_term_entries e WHERE e.conversation_id = c.id
+					AND e.run_id = final.run_id AND e.source = 'dreaming'
+			))
+		ORDER BY final.seq DESC LIMIT 1
+	) AS pending ON true
+	ORDER BY pending.backfill, pending.created_at, c.id LIMIT $1`
 
 const pendingPreferences = `
 	SELECT c.id FROM conversations c

@@ -11,7 +11,7 @@ go run ./cmd/dreaming --job preferences
 
 ## Short-term summaries
 
-`short-term` selects a batch within the recent window and asks the model for one summary per turn. Each run has one summary slot per conversation. Chat can fill an empty slot provisionally. The job can replace that entry and advance its progress in the same publication.
+`short-term` processes new turns first, then backfills earlier gaps in batches, and asks the model for one summary per turn. Each run has one summary slot per conversation. Chat can fill an empty slot provisionally. The job can replace that entry and advance its progress in the same publication.
 
 ## Preferences
 

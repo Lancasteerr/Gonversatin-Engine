@@ -21,7 +21,7 @@ type Observation struct {
 }
 
 func (w *WorkingContext) observeRecent(stats Observation, err error) {
-	if h := w.recent.selected; h != nil {
+	if h := w.selected; h != nil {
 		stats.RawRuns = len(h.raw)
 		stats.RawTokens = h.rawCost
 		stats.SummaryTokens = h.summaryCost

@@ -114,18 +114,18 @@ func TestPostgresRunRecovery(t *testing.T) {
 			return err
 		}
 		messages := request.Messages
-		if len(messages) != 7 || messages[1].Text != "上一轮" || messages[2].Text != "先调用工具" ||
-			!messages[2].ToolCalls[2].Pending || messages[6].Text != "新一轮" {
+		// 恢复区仅含中断工具批次，未完成的用户输入不进入完整历史。
+		if len(messages) != 6 || messages[1].Text != "先调用工具" || !messages[1].ToolCalls[2].Pending || messages[5].Text != "新一轮" {
 			t.Fatalf("历史与新消息顺序不正确: %+v", messages)
 		}
 		want := []conversation.ReceiptSource{conversation.FromTool, conversation.FromRuntime, conversation.FromRecovery}
 		for i, source := range want {
-			receipt := messages[3+i].Receipt
+			receipt := messages[2+i].Receipt
 			if receipt == nil || receipt.Source != source || receipt.CallID != []string{"a", "b", "c"}[i] {
 				t.Fatalf("回执 %d 配对失败: %+v", i, receipt)
 			}
 		}
-		if messages[5].Seq != 0 || messages[5].Receipt.Status != conversation.Unconfirmed || messages[6].Seq != 5 {
+		if messages[4].Seq != 0 || messages[4].Receipt.Status != conversation.Unconfirmed || messages[5].Seq != 5 {
 			t.Fatal("恢复说明不能占据真实消息序号")
 		}
 		return nil
@@ -136,58 +136,5 @@ func TestPostgresRunRecovery(t *testing.T) {
 	var count int
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM messages WHERE conversation_id = $1`, id).Scan(&count); err != nil || count != 5 {
 		t.Fatalf("只应保存五条原始消息: %d, %v", count, err)
-	}
-}
-
-func TestPostgresSummaryCursor(t *testing.T) {
-	store, admin := integrationStore(t)
-	ctx := t.Context()
-	id, err := store.ResolveConversation(ctx, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
-		for _, message := range []conversation.Message{
-			{RunID: "one", Kind: conversation.User, Text: "第一轮"},
-			{RunID: "two", Kind: conversation.User, Text: "第二轮"},
-			{RunID: "three", Kind: conversation.User, Text: "第三轮"},
-		} {
-			if _, err := j.Append(ctx, message); err != nil {
-				return err
-			}
-		}
-		first := workingcontext.SummaryState{Text: "第一段", Tokens: 10, CompactedUntilSeq: 1, Version: 1}
-		if err := j.SaveSummary(ctx, first); err != nil {
-			return err
-		}
-		second := workingcontext.SummaryState{Text: "两段合并", Tokens: 20, CompactedUntilSeq: 2, Version: 2}
-		if err := j.SaveSummary(ctx, second); err != nil {
-			return err
-		}
-		if err := j.SaveSummary(ctx, first); err == nil {
-			t.Fatal("旧版本摘要不应覆盖新状态")
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
-		history, err := j.Load(ctx)
-		if err != nil {
-			return err
-		}
-		if history.Summary.Text != "两段合并" || history.Summary.CompactedUntilSeq != 2 || history.Summary.Version != 2 ||
-			len(history.Messages) != 1 || history.Messages[0].Seq != 3 {
-			t.Fatalf("摘要状态与历史后缀不一致: %+v", history)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var count int
-	if err := admin.QueryRow(ctx, `SELECT count(*) FROM messages WHERE conversation_id = $1`, id).Scan(&count); err != nil || count != 3 {
-		t.Fatalf("压缩后应保留所有原始消息: %d, %v", count, err)
 	}
 }

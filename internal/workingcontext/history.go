@@ -3,7 +3,6 @@ package workingcontext
 import (
 	"context"
 	"slices"
-	"time"
 
 	"gonversatin/internal/conversation"
 	"gonversatin/internal/shortterm"
@@ -168,13 +167,6 @@ func (h *historySelection) shrink(ctx context.Context, db gapStore, total int) e
 	entries, err := db.ReadShortTerm(ctx, turnIDs(removed))
 	if err != nil {
 		return err
-	}
-	dates := make(map[string]time.Time, len(removed))
-	for _, t := range removed {
-		dates[t.RunID] = t.CompletedAt
-	}
-	for i := range entries {
-		entries[i].CompletedAt = dates[entries[i].RunID]
 	}
 	h.mergeSummaries(entries, total-h.rawCost)
 	return nil

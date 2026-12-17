@@ -23,8 +23,7 @@
 | `short_term_progress` | 短期作业的处理进度和版本 |
 | `preference_snapshots` | 会话偏好及处理进度 |
 | `conversation_plans` | 以会话和计划键定位的描述、状态与到期时间 |
-| `context_states` | 旧版压缩路径的累计摘要、游标和版本 |
 
 概要更新保留原始消息。聊天期间的写入与[中断恢复](../runtime/recovery.md)按消息处理，后台作业按批发布记忆。
 
-源码 · [migrations/0001_init.sql](../../../migrations/0001_init.sql) · [migrations/0002_short_term.sql](../../../migrations/0002_short_term.sql) · [migrations/0003_preferences_and_plans.sql](../../../migrations/0003_preferences_and_plans.sql)
+源码 · [migrations/0001_init.sql](../../../migrations/0001_init.sql) · [migrations/0002_short_term.sql](../../../migrations/0002_short_term.sql) · [migrations/0003_preferences_and_plans.sql](../../../migrations/0003_preferences_and_plans.sql) · [migrations/0004_history_pages.sql](../../../migrations/0004_history_pages.sql)

@@ -8,25 +8,6 @@ import (
 	"gonversatin/internal/shortterm"
 )
 
-func (j *journal) ReadShortTerm(ctx context.Context, ids []string) ([]shortterm.Entry, error) {
-	rows, err := j.conn.Query(ctx, `
-		SELECT run_id, user_seq, final_seq, summary, source FROM short_term_entries
-		WHERE conversation_id = $1 AND run_id = ANY($2::text[]) ORDER BY final_seq`, j.conversationID, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var entries []shortterm.Entry
-	for rows.Next() {
-		var entry shortterm.Entry
-		if err := rows.Scan(&entry.RunID, &entry.UserSeq, &entry.FinalSeq, &entry.Text, &entry.Source); err != nil {
-			return nil, err
-		}
-		entries = append(entries, entry)
-	}
-	return entries, rows.Err()
-}
-
 // SaveProvisional 只补缺行。Dreaming 已发布的行即使与前台竞争也会保留。
 func (j *journal) SaveProvisional(ctx context.Context, entries []shortterm.Entry) error {
 	// 临时写入单独用连接，超时不能使前台原始消息连接失效。

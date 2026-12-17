@@ -14,6 +14,7 @@ Process environment variables take precedence over the current directory’s `.e
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0001_init.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0002_short_term.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0003_preferences_and_plans.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0004_history_pages.sql
 go run ./cmd/chat --prompt "Use multiply to calculate 17 times 23"
 go run ./cmd/chat --conversation 1 --prompt "What was the product?"
 ```
@@ -38,18 +39,11 @@ Reuse the same conversation and `--key` to update a plan. Keep the text and expi
 | --- | ---: |
 | `QWEN_CONTEXT_WINDOW` | 32768 |
 | `QWEN_MAX_OUTPUT_TOKENS` | 2048 |
-| `CONTEXT_MEMORY_ENABLED` | true |
-| `CONTEXT_SHORT_TERM_MESSAGES` | 48 |
-| `CONTEXT_SHORT_TERM_TOKENS` | 2400 |
 | `CONTEXT_RUNTIME_CONTEXT_ENABLED` | false |
 | `CONTEXT_TIMEZONE` | UTC |
-| `CONTEXT_METRICS_ENABLED` | false |
-| `CONTEXT_COMPACT_THRESHOLD` | 24576 |
-| `CONTEXT_COMPACT_TARGET` | 16384 |
-| `CONTEXT_KEEP_RECENT_RUNS` | 2 |
 | `CONTEXT_SUMMARY_OUTPUT_TOKENS` | 1024 |
 
-[Context budget](docs/en/context/context-budget.md) covers input limits and history selection. `CONTEXT_MEMORY_ENABLED=false` enables the legacy summary path, where `CONTEXT_COMPACT_THRESHOLD` and `CONTEXT_COMPACT_TARGET` apply. Enable `CONTEXT_METRICS_ENABLED` to log window coverage, provisional summary statistics and timing to stderr.
+[Context budget](docs/en/context/context-budget.md) allocates up to 30% of the model window to raw history and 20% plus unused raw space to summaries. Chat always uses memory and logs budget usage, provisional summary statistics and timing to stderr.
 
 ## Tests
 
