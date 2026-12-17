@@ -125,13 +125,13 @@ func TestPostgresRecentMemoryReuseAndDreaming(t *testing.T) {
 		t.Fatalf("临时概要应跨 Run 复用且无需游标: 模型调用=%d 条目=%d 游标=%d 错误=%v", calls, count, cursors, err)
 	}
 
-	job := dreaming.ShortTerm{Store: store, Summarizer: fakeSummarizer(t, "后台概要 ", &calls), WindowRuns: 24, BatchRuns: 8}
+	job := dreaming.ShortTerm{Store: store, Summarizer: fakeSummarizer(t, "后台概要 ", &calls), BatchRuns: 8}
 	changed, err := job.Run(ctx, id)
 	if err != nil || !changed {
 		t.Fatalf("后台发布失败: %v, %v", changed, err)
 	}
 	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
-		return j.(*journal).SaveProvisional(ctx, 24, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "迟到的临时概要"}})
+		return j.(*journal).SaveProvisional(ctx, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "迟到的临时概要"}})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestPostgresRecentMemoryReuseAndDreaming(t *testing.T) {
 	if err != nil || cursors != 8 || calls != 2 {
 		t.Fatalf("Dreaming 应独立推进到最后完整轮次: 游标=%d 调用=%d 错误=%v", cursors, calls, err)
 	}
-	changed, err = store.PublishShortTerm(ctx, id, shortterm.Progress{}, 24, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "过期发布"}})
+	changed, err = store.PublishShortTerm(ctx, id, shortterm.Progress{}, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "过期发布"}})
 	if changed || err != nil {
 		t.Fatalf("过期发布不应推进: %v, %v", changed, err)
 	}
@@ -158,7 +158,7 @@ func TestPostgresMemoryWindowAndPlans(t *testing.T) {
 	write := func(entries []shortterm.Entry) {
 		t.Helper()
 		if err := store.WithRun(ctx, id, func(j workingcontext.Journal) error {
-			return j.(*journal).SaveProvisional(ctx, 24, entries)
+			return j.(*journal).SaveProvisional(ctx, entries)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -168,8 +168,8 @@ func TestPostgresMemoryWindowAndPlans(t *testing.T) {
 	write([]shortterm.Entry{{RunID: "run25", UserSeq: 49, FinalSeq: 50, Text: "新概要"}})
 	var expired int
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM short_term_entries WHERE conversation_id = $1 AND run_id = 'run1'`, id).
-		Scan(&expired); err != nil || expired != 0 {
-		t.Fatalf("后台停机时临时条目仍需有界: %d %v", expired, err)
+		Scan(&expired); err != nil || expired != 1 {
+		t.Fatalf("旧临时概要应保留: %d %v", expired, err)
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	for _, item := range []struct {
@@ -209,13 +209,16 @@ func TestPostgresDreamingBackfillsLargerWindow(t *testing.T) {
 	seedTurns(t, store, id, 1, 4)
 	var calls int
 	job := dreaming.ShortTerm{
-		Store: store, Summarizer: fakeSummarizer(t, "后台概要 ", &calls), WindowRuns: 2, BatchRuns: 8,
+		Store: store, Summarizer: fakeSummarizer(t, "后台概要 ", &calls), BatchRuns: 8,
 	}
 	if ok, err := job.Run(ctx, id); err != nil || !ok {
 		t.Fatalf("初次整理失败: %v %v", ok, err)
 	}
-	job.WindowRuns = 3
-	pending, err := store.PendingConversations(ctx, false, job.WindowRuns, 10)
+	// 模拟旧数据中缺少一轮正式概要。
+	if _, err := admin.Exec(ctx, `DELETE FROM short_term_entries WHERE conversation_id=$1 AND run_id='run1'`, id); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := store.PendingConversations(ctx, false, 10)
 	if err != nil || len(pending) != 1 || pending[0] != id {
 		t.Fatalf("扩大窗口后应重新调度: %v %v", pending, err)
 	}
@@ -226,7 +229,7 @@ func TestPostgresDreamingBackfillsLargerWindow(t *testing.T) {
 	err = admin.QueryRow(ctx, `SELECT through_seq, version,
 		(SELECT count(*) FROM short_term_entries WHERE conversation_id = $1)
 		FROM short_term_progress WHERE conversation_id = $1`, id).Scan(&cursor, &version, &rows)
-	if err != nil || cursor != 8 || version != 2 || rows != 3 || calls != 2 {
+	if err != nil || cursor != 8 || version != 2 || rows != 4 || calls != 2 {
 		t.Fatalf("旧轮次回填只更新版本: 游标=%d 版本=%d 行数=%d 调用=%d 错误=%v", cursor, version, rows, calls, err)
 	}
 }
@@ -255,7 +258,7 @@ func TestPostgresPreferencesUpdateIndependently(t *testing.T) {
 			t.Fatalf("长期偏好发布失败: %v %v", ok, err)
 		}
 	}
-	pending, err := store.PendingConversations(ctx, true, 24, 10)
+	pending, err := store.PendingConversations(ctx, true, 10)
 	if err != nil || len(pending) != 0 {
 		t.Fatalf("追平后仍有长期作业: %v %v", pending, err)
 	}
@@ -294,7 +297,7 @@ func TestHistoryPages(t *testing.T) {
 				n--
 			}
 		}
-		if err := db.SaveProvisional(ctx, 40, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "一"}, {RunID: "run33", UserSeq: 65, FinalSeq: 66, Text: "末"}}); err != nil {
+		if err := db.SaveProvisional(ctx, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "一"}, {RunID: "run33", UserSeq: 65, FinalSeq: 66, Text: "末"}}); err != nil {
 			return err
 		}
 		before = 0

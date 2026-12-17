@@ -122,7 +122,7 @@ func (w *WorkingContext) prepareRecent(ctx context.Context, tools []conversation
 		stats.TemporaryAttempted = true
 		start := time.Now()
 		// 摘要模型和临时写入失败时，使用组装前已经读取到的数据继续。
-		fallbackErr := fallback.Fill(ctx, r.journal, options.WindowRuns, gaps)
+		fallbackErr := fallback.Fill(ctx, r.journal, gaps)
 		stats.TemporaryDuration = time.Since(start)
 		stats.TemporaryFailed = fallbackErr != nil
 		if fallbackErr == nil {

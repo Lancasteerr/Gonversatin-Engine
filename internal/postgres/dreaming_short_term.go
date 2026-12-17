@@ -11,8 +11,8 @@ import (
 	"gonversatin/internal/shortterm"
 )
 
-// ShortTermBatch 从游标及窗口下界之后读原文，临时条目不改变后台任务范围。
-func (s *Store) ShortTermBatch(ctx context.Context, id int64, window, limit int) (shortterm.Progress, []conversation.Turn, error) {
+// ShortTermBatch 优先处理游标后的新轮次，空闲时回填旧缺口，临时条目不改变后台任务范围。
+func (s *Store) ShortTermBatch(ctx context.Context, id int64, limit int) (shortterm.Progress, []conversation.Turn, error) {
 	var previous shortterm.Progress
 	conn, err := s.connect(ctx)
 	if err != nil {
@@ -24,16 +24,15 @@ func (s *Store) ShortTermBatch(ctx context.Context, id int64, window, limit int)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return previous, nil, err
 	}
-	first, err := windowStart(ctx, conn, id, window)
-	if err != nil {
-		return previous, nil, err
+	turns, err := readTurns(ctx, conn, id, previous.ThroughSeq, 0, limit, false)
+	if err == nil && len(turns) == 0 && previous.ThroughSeq > 0 {
+		turns, err = readTurns(ctx, conn, id, previous.ThroughSeq, 0, limit, true)
 	}
-	turns, err := readTurns(ctx, conn, id, previous.ThroughSeq, first, limit, true)
 	return previous, turns, err
 }
 
 // PublishShortTerm 以旧版本为前提。回填旧轮次只更新版本，游标维持原值。
-func (s *Store) PublishShortTerm(ctx context.Context, id int64, previous shortterm.Progress, window int, entries []shortterm.Entry) (bool, error) {
+func (s *Store) PublishShortTerm(ctx context.Context, id int64, previous shortterm.Progress, entries []shortterm.Entry) (bool, error) {
 	if len(entries) == 0 {
 		return false, errors.New("发布短期概要需要完整批次")
 	}
@@ -58,23 +57,13 @@ func (s *Store) PublishShortTerm(ctx context.Context, id int64, previous shortte
 			return err
 		}
 		won = true
-		return publishShortTermEntries(ctx, tx, id, window, entries)
+		return publishShortTermEntries(ctx, tx, id, entries)
 	})
 	return won && err == nil, err
 }
 
-func publishShortTermEntries(ctx context.Context, tx pgx.Tx, id int64, window int, entries []shortterm.Entry) error {
-	first, err := windowStart(ctx, tx, id, window)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM short_term_entries WHERE conversation_id = $1 AND final_seq < $2`, id, first); err != nil {
-		return err
-	}
+func publishShortTermEntries(ctx context.Context, tx pgx.Tx, id int64, entries []shortterm.Entry) error {
 	for _, entry := range entries {
-		if entry.FinalSeq < first {
-			continue
-		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO short_term_entries (conversation_id, run_id, user_seq, final_seq, summary, source)
 			VALUES ($1, $2, $3, $4, $5, 'dreaming')

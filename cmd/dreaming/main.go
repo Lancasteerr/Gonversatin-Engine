@@ -56,10 +56,6 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	window, err := settings.WindowRuns(lookup)
-	if err != nil {
-		return err
-	}
 	store, err := postgres.New(cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -70,7 +66,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 	}
 	input := budget.ContextWindowTokens - budget.SummaryOutputTokens
 	short := dreaming.ShortTerm{
-		Store: store, WindowRuns: window, BatchRuns: *batch,
+		Store: store, BatchRuns: *batch,
 		Summarizer: shortterm.Summarizer{Complete: model.Complete, InputTokens: input, OutputTokens: budget.SummaryOutputTokens, EntryBytes: shortterm.DefaultEntryBytes},
 	}
 	long := dreaming.Preferences{
@@ -83,7 +79,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 		process = long.Run
 	}
 	lookupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	ids, err := jobConversations(lookupCtx, store, *id, preferences, window, *limit)
+	ids, err := jobConversations(lookupCtx, store, *id, preferences, *limit)
 	cancel()
 	if err != nil {
 		return err
@@ -105,9 +101,9 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 	return errors.Join(failures...)
 }
 
-func jobConversations(ctx context.Context, store *postgres.Store, id int64, preferences bool, window, limit int) ([]int64, error) {
+func jobConversations(ctx context.Context, store *postgres.Store, id int64, preferences bool, limit int) ([]int64, error) {
 	if id == 0 {
-		return store.PendingConversations(ctx, preferences, window, limit)
+		return store.PendingConversations(ctx, preferences, limit)
 	}
 	if _, err := store.ResolveConversation(ctx, id); err != nil {
 		return nil, err

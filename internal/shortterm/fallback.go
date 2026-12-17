@@ -10,7 +10,7 @@ import (
 
 // ProvisionalWriter 只允许补写缺行，前台服务看不到后台发布和游标接口。
 type ProvisionalWriter interface {
-	SaveProvisional(context.Context, int, []Entry) error
+	SaveProvisional(context.Context, []Entry) error
 }
 
 // Fallback 在对话侧有界填补最近的缺口。
@@ -20,7 +20,7 @@ type Fallback struct {
 	MaxRuns    int
 }
 
-func (f Fallback) Fill(ctx context.Context, store ProvisionalWriter, window int, gaps []conversation.Turn) error {
+func (f Fallback) Fill(ctx context.Context, store ProvisionalWriter, gaps []conversation.Turn) error {
 	// 缺口按历史时间升序传入，优先把最新的放进这个有界模型请求。
 	batch := slices.Clone(gaps[max(0, len(gaps)-f.MaxRuns):])
 	slices.Reverse(batch)
@@ -34,5 +34,5 @@ func (f Fallback) Fill(ctx context.Context, store ProvisionalWriter, window int,
 	slices.Reverse(entries)
 	writeCtx, stopWrite := context.WithTimeout(ctx, 2*time.Second)
 	defer stopWrite()
-	return store.SaveProvisional(writeCtx, window, entries)
+	return store.SaveProvisional(writeCtx, entries)
 }
