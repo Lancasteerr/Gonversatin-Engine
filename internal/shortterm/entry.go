@@ -1,12 +1,15 @@
 package shortterm
 
+import "time"
+
 // Entry 是一个完整 Run 的短期概要。来源由写入路径决定。
 type Entry struct {
-	RunID    string
-	UserSeq  int64
-	FinalSeq int64
-	Text     string
-	Source   string
+	CompletedAt time.Time // 注入概要时使用原轮次的完成时间。
+	RunID       string
+	UserSeq     int64
+	FinalSeq    int64
+	Text        string
+	Source      string
 }
 
 const (

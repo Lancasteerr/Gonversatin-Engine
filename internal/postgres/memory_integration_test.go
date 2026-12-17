@@ -268,3 +268,46 @@ func TestPostgresPreferencesUpdateIndependently(t *testing.T) {
 		t.Fatalf("偏好应更新且短期游标独立: %d %s %d %v", cursor, content, shortVersions, err)
 	}
 }
+
+// 分页越过原有的 24 轮边界，稀疏概要按完成序号衔接。
+func TestHistoryPages(t *testing.T) {
+	store, _ := integrationStore(t)
+	ctx := t.Context()
+	id, err := store.ResolveConversation(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedTurns(t, store, id, 1, 33)
+	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
+		db := j.(*journal)
+		var before int64
+		for n := 33; n > 0; {
+			page, err := db.RunPage(ctx, before, 8)
+			if err != nil || len(page) == 0 {
+				t.Fatalf("读取轮次失败 %v", err)
+			}
+			for _, turn := range page {
+				if turn.FinalSeq != int64(2*n) {
+					t.Fatal(turn)
+				}
+				before = turn.FinalSeq
+				n--
+			}
+		}
+		if err := db.SaveProvisional(ctx, 40, []shortterm.Entry{{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "一"}, {RunID: "run33", UserSeq: 65, FinalSeq: 66, Text: "末"}}); err != nil {
+			return err
+		}
+		before = 0
+		for _, want := range []int64{66, 2} {
+			page, err := db.SummaryPage(ctx, before, 1)
+			if err != nil || len(page) != 1 || page[0].FinalSeq != want || page[0].CompletedAt.IsZero() {
+				t.Fatalf("概要分页 %v %v", page, err)
+			}
+			before = want
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
