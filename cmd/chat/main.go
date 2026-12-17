@@ -86,8 +86,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	if cfg.metrics {
 		manager.Observe = func(m workingcontext.Observation) {
-			fmt.Fprintf(stderr, "上下文 raw_runs=%d gaps=%d dreaming_pending=%d reusable_provisional=%d temporary_attempted=%t temporary_failed=%t temporary_ms=%d over_budget=%t\n",
-				m.RawRuns, m.ShortTermGaps, m.DreamingPending, m.ReusableProvisional,
+			fmt.Fprintf(stderr, "上下文 raw_runs=%d raw_tokens=%d summary_tokens=%d gaps=%d skipped_candidates=%d reusable_provisional=%d temporary_attempted=%t temporary_failed=%t temporary_ms=%d over_budget=%t\n",
+				m.RawRuns, m.RawTokens, m.SummaryTokens, m.ShortTermGaps, m.SkippedGaps, m.ReusableProvisional,
 				m.TemporaryAttempted, m.TemporaryFailed, m.TemporaryDuration.Milliseconds(), m.OverBudget)
 		}
 	}

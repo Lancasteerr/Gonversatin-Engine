@@ -3,6 +3,7 @@ package workingcontext
 import (
 	"context"
 	"slices"
+	"time"
 
 	"gonversatin/internal/conversation"
 	"gonversatin/internal/shortterm"
@@ -132,4 +133,49 @@ func (h *historySelection) messages() []conversation.Message {
 		result = append(result, run.messages...)
 	}
 	return result
+}
+
+// shrink 先淘汰旧概要。只有原文自身超出可用空间时才降级最旧的完整轮次。
+func (h *historySelection) shrink(ctx context.Context, db gapStore, total int) error {
+	if h.rawCost+h.summaryCost <= total {
+		return nil
+	}
+	if h.rawCost <= total {
+		entries := h.summaries
+		h.summaries = nil
+		h.summaryCost = 0
+		for _, e := range entries {
+			if !h.addSummary(e, total-h.rawCost) {
+				break
+			}
+		}
+		return nil
+	}
+	h.summaries = nil
+	h.summaryCost = 0
+	var removed []conversation.Turn
+	for h.rawCost > total {
+		i := len(h.raw) - 1
+		removed = append(removed, h.raw[i].turn)
+		h.rawCost -= h.raw[i].cost
+		h.raw[i] = rawRun{}
+		h.raw = h.raw[:i]
+	}
+	if h.rawCost == total {
+		return nil
+	}
+	// 仅查询已移出的原文，绝不在工具循环中再次调用摘要模型。
+	entries, err := db.ReadShortTerm(ctx, turnIDs(removed))
+	if err != nil {
+		return err
+	}
+	dates := make(map[string]time.Time, len(removed))
+	for _, t := range removed {
+		dates[t.RunID] = t.CompletedAt
+	}
+	for i := range entries {
+		entries[i].CompletedAt = dates[entries[i].RunID]
+	}
+	h.mergeSummaries(entries, total-h.rawCost)
+	return nil
 }

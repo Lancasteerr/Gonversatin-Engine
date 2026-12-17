@@ -1,87 +1,67 @@
 package workingcontext
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"gonversatin/internal/conversation"
-	"gonversatin/internal/shortterm"
 )
 
-func (w *WorkingContext) assembleRecent(tools []conversation.ToolDefinition, tail string, memory []conversation.Message, entries []shortterm.Entry, allowExtra bool) (conversation.ModelRequest, []conversation.Turn, error) {
+// prepareRecent 每步重新核算当前请求，历史只在首次推理时向前扩展。
+func (w *WorkingContext) prepareRecent(ctx context.Context, tools []conversation.ToolDefinition) (request conversation.ModelRequest, err error) {
+	var stats Observation
+	if w.manager.Observe != nil {
+		defer func() { w.observeRecent(stats, err) }()
+	}
+	now := time.Now()
+	r, b := w.recent, w.manager.Budget
 	system := []conversation.Message{{Kind: conversation.System, Text: w.manager.SystemPrompt}}
-	request := conversation.ModelRequest{
-		Messages: slices.Concat(system, w.current), Tools: tools,
-		MaxOutputTokens: w.manager.Budget.OutputTokens, RuntimeContext: tail,
-	}
-	remaining := w.manager.Budget.inputLimit() - request.EstimatedTokens()
+	request = conversation.ModelRequest{Messages: slices.Concat(system, w.current), Tools: tools, MaxOutputTokens: b.OutputTokens, RuntimeContext: w.manager.runtimeTail(now)}
+	remaining := b.inputLimit() - request.EstimatedTokens()
 	if remaining < 0 {
-		return conversation.ModelRequest{}, nil, fmt.Errorf("%w（必需输入超出 %d）", ErrBudgetExceeded, -remaining)
+		return conversation.ModelRequest{}, fmt.Errorf("%w（必需输入超出 %d）", ErrBudgetExceeded, -remaining)
 	}
-
-	// 中断操作的恢复证据与两个完整历史 Run 分开计算。
-	recovery := w.recent.recovery
+	recovery := r.recovery
 	if !takeMessages(recovery, &remaining) {
 		recovery = nil
 	}
-	turns, raw := w.recent.turns, w.recent.raw
-	recentStart := max(0, len(turns)-w.manager.Budget.KeepRecentRuns)
-	admitted := make(map[string]bool)
-	for i := len(turns) - 1; i >= recentStart; i-- {
-		id := turns[i].RunID
-		if len(raw[id]) == 0 || !takeMessages(raw[id], &remaining) {
-			break
-		}
-		admitted[id] = true
+	memory, err := w.memoryPrefix(ctx, now)
+	if err != nil {
+		return conversation.ModelRequest{}, err
 	}
-	covered := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		covered[entry.RunID] = entry.Text
-	}
-	var gaps []conversation.Turn
-	for _, turn := range turns {
-		if !admitted[turn.RunID] && covered[turn.RunID] == "" {
-			gaps = append(gaps, turn)
-		}
-	}
-
 	var prefix []conversation.Message
-	for _, message := range memory {
-		if takeMessages([]conversation.Message{message}, &remaining) {
-			prefix = append(prefix, message)
+	for _, m := range memory {
+		if takeMessages([]conversation.Message{m}, &remaining) {
+			prefix = append(prefix, m)
 		}
 	}
-	if allowExtra {
-		for i := recentStart - 1; i >= max(0, recentStart-rawFallbackRuns); i-- {
-			id := turns[i].RunID
-			if covered[id] == "" && len(raw[id]) != 0 && takeMessages(raw[id], &remaining) {
-				admitted[id] = true
-			}
+	total, raw := b.historyLimits(remaining)
+	if r.selected == nil {
+		h := new(historySelection)
+		if err = h.selectRaw(ctx, r.journal, raw); err != nil {
+			return conversation.ModelRequest{}, err
 		}
-	}
-
-	lines := make([]string, 0, len(entries))
-	for i := len(turns) - 1; i >= 0; i-- {
-		turn := turns[i]
-		if summary := covered[turn.RunID]; !admitted[turn.RunID] && summary != "" {
-			date := turn.CompletedAt.UTC().Format("2006-01-02")
-			lines = append(lines, "• "+date+" "+summary)
+		if err = h.selectSummaries(ctx, r.journal, total); err != nil {
+			return conversation.ModelRequest{}, err
 		}
-	}
-	shortLimit := min(remaining, w.manager.Recent.ShortTermTokens)
-	prefix = appendRecentSummaries(prefix, lines, shortLimit)
-	var history []conversation.Message
-	for _, turn := range turns {
-		if admitted[turn.RunID] {
-			history = append(history, raw[turn.RunID]...)
+		if err = h.fillGaps(ctx, r.journal, w.manager.Recent.Fallback, total, &stats); err != nil {
+			return conversation.ModelRequest{}, err
 		}
+		r.selected = h
+	} else if err = r.selected.shrink(ctx, r.journal, total); err != nil {
+		return conversation.ModelRequest{}, err
 	}
-	request.Messages = slices.Concat(system, prefix, history, recovery, w.current)
-	if request.EstimatedTokens() > w.manager.Budget.inputLimit() {
-		return conversation.ModelRequest{}, nil, ErrBudgetExceeded
+	if err = ctx.Err(); err != nil {
+		return conversation.ModelRequest{}, err
 	}
-	return request, gaps, nil
+	request.Messages = slices.Concat(system, prefix, r.selected.messages(), recovery, w.current)
+	if request.EstimatedTokens() > b.inputLimit() {
+		return conversation.ModelRequest{}, ErrBudgetExceeded
+	}
+	return request, nil
 }
 
 func takeMessages(messages []conversation.Message, remaining *int) bool {
@@ -105,13 +85,6 @@ func fitLines(title string, lines []string, budget int) []string {
 		}
 	}
 	return lines
-}
-
-func appendRecentSummaries(prefix []conversation.Message, newestFirst []string, budget int) []conversation.Message {
-	const title = "近期对话概要（供参考）"
-	lines := fitLines(title, newestFirst, budget)
-	slices.Reverse(lines)
-	return appendLines(prefix, title, lines)
 }
 
 func appendContext(prefix []conversation.Message, title string, lines []string, budget int) []conversation.Message {

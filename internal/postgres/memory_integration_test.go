@@ -87,6 +87,8 @@ func TestPostgresRecentMemoryReuseAndDreaming(t *testing.T) {
 			Fallback: shortterm.Fallback{Summarizer: fakeSummarizer(t, "临时概要 ", &calls), Timeout: time.Second, MaxRuns: 2},
 		},
 	}
+	// 小窗口刚好容纳两轮原文，剩余空间用于临时概要。
+	manager.Budget = workingcontext.Budget{ContextWindowTokens: 600, OutputTokens: 80, SummaryOutputTokens: 80, CompactThreshold: 450, CompactTarget: 300}
 	verify := func(summary string) {
 		t.Helper()
 		err := manager.WithRun(ctx, id, func(w *workingcontext.WorkingContext) error {
@@ -316,5 +318,59 @@ func TestHistoryPages(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// 扩窗后概要缺失且临时压缩超时，仍应越过缺口，并在工具循环中保持历史稳定。
+func TestHistoryGapAndShrink(t *testing.T) {
+	store, _ := integrationStore(t)
+	ctx := t.Context()
+	id, err := store.ResolveConversation(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedTurns(t, store, id, 1, 6)
+	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
+		return j.(*journal).SaveProvisional(ctx, []shortterm.Entry{
+			{RunID: "run1", UserSeq: 1, FinalSeq: 2, Text: "早期"},
+			{RunID: "run4", UserSeq: 7, FinalSeq: 8, Text: "近期"},
+			{RunID: "run5", UserSeq: 9, FinalSeq: 10, Text: "备用"},
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls int
+	manager := workingcontext.Manager{Store: store, Budget: workingcontext.Budget{ContextWindowTokens: 600, OutputTokens: 80, SummaryOutputTokens: 80, CompactThreshold: 450, CompactTarget: 300},
+		Recent: &workingcontext.RecentMemory{Fallback: shortterm.Fallback{MaxRuns: 2, Timeout: time.Second, Summarizer: shortterm.Summarizer{
+			InputTokens: 4096, OutputTokens: 512, Complete: func(context.Context, conversation.ModelRequest) (conversation.Message, error) {
+				calls++
+				return conversation.Message{}, context.DeadlineExceeded
+			},
+		}}}}
+	err = manager.WithRun(ctx, id, func(w *workingcontext.WorkingContext) error {
+		for i := range 3 {
+			if i == 1 {
+				// 把历史可用空间挤压到 150，只能保留两轮原文。
+				if _, err := w.Append(ctx, conversation.Message{Kind: conversation.User, Text: strings.Repeat("a", 322)}); err != nil {
+					return err
+				}
+			}
+			req, err := w.Prepare(ctx, nil)
+			if err != nil {
+				return err
+			}
+			if i == 0 {
+				if len(req.Messages) != 6 || !strings.Contains(req.Messages[1].Text, "早期") || !strings.Contains(req.Messages[1].Text, "近期") || strings.Contains(req.Messages[1].Text, "备用") {
+					t.Fatalf("跳过缺口后内容异常 %+v", req.Messages)
+				}
+			} else if len(req.Messages) != 6 || req.Messages[1].RunID != "run5" || req.EstimatedTokens() > 520 {
+				t.Fatalf("收缩后原文错误 %+v", req.Messages)
+			}
+		}
+		return nil
+	})
+	if err != nil || calls != 1 {
+		t.Fatalf("只应尝试一次临时压缩 %d %v", calls, err)
 	}
 }
