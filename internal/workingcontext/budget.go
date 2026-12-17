@@ -49,3 +49,11 @@ func estimateRequest(request conversation.ModelRequest) int {
 func EstimateMessage(message conversation.Message) int {
 	return message.EstimatedTokens()
 }
+
+// historyLimits 按模型总窗口计算。原文未用完的部分全部留给概要。
+func (b Budget) historyLimits(available int) (total, raw int) {
+	w := b.ContextWindowTokens
+	total = min(w/2, max(0, available))
+	// 先拆分再乘，避免大窗口整数溢出。
+	return total, min(total, w/10*3+w%10*3/10)
+}
