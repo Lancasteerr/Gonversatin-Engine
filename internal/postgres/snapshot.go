@@ -70,3 +70,14 @@ func (s *Store) PublishSnapshot(ctx context.Context, previous, next int64, nodes
   WHERE singleton AND through_memory_id=$1`, previous, next, value)
 	return err == nil && tag.RowsAffected() == 1, err
 }
+
+// PublishedSnapshot 只读已发布版本，不需要会话锁，也不获取待整理的记忆。
+func (s *Store) PublishedSnapshot(ctx context.Context) (snapshot.Tree, error) {
+	conn, err := s.connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer closeConnection(ctx, conn)
+	_, tree, err := readSnapshot(ctx, conn)
+	return tree, err
+}

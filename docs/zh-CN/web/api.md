@@ -53,3 +53,7 @@
 `seq` 为会话内提问序号，`created_at` 为提问时间。未写入最终回复时 `reply` 为 `null`，表示“尚无回复”，可能还在执行，也可能已中断。用户手动刷新时重新请求不带游标的最新页，不轮询。
 
 有工具调用的轮次另带 `tools` 数组，例如 `[{"name":"multiply","status":"succeeded"}]`。状态为 `succeeded`（成功）、`failed`（失败）或 `unconfirmed`（结果未确认，含缺少回执）。无调用时省略此字段。只展示工具名和状态，发送成功后可按需读取一次最新页获取结果。
+
+## 只读记忆
+
+`GET /api/memory/snapshot` 直接返回已发布的共享快照节点数组，例如 `[{"id":"a","title":"项目","children":[{"id":"b","title":"客户端"}]}]`。空快照为 `[]`。节点按需包含 `content`、`time`、`status`、`last_active_at` 和 `children`。不会触发整理、返回内部游标或展示待发布记忆。

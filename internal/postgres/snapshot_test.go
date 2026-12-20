@@ -27,6 +27,9 @@ func TestPublishAndConsumeOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if visible, err := store.PublishedSnapshot(ctx); err != nil || len(visible) != 0 {
+		t.Fatal("未发布的记忆不可见", err)
+	}
 	cur, tree, batch, err := store.DreamBatch(ctx, 8)
 	if err != nil || cur != 0 || len(tree) != 0 || len(batch) != 2 {
 		t.Fatalf("初始状态不正确 %v", err)
@@ -34,6 +37,9 @@ func TestPublishAndConsumeOnce(t *testing.T) {
 	tree = snapshot.Tree{{ID: "a", Title: "主题", LastActiveAt: batch[0].ObservedAt}}
 	if ok, err := store.PublishSnapshot(ctx, cur, batch[0].ID, tree); err != nil || !ok {
 		t.Fatal(ok, err)
+	}
+	if visible, err := store.PublishedSnapshot(ctx); err != nil || len(visible) != 1 || visible[0].Title != "主题" {
+		t.Fatal("已发布快照读取失败", err)
 	}
 	// 并发任务持有过期游标，不能覆盖新版本或越过第二条。
 	if ok, err := store.PublishSnapshot(ctx, cur, batch[1].ID, snapshot.Tree{}); err != nil || ok {
