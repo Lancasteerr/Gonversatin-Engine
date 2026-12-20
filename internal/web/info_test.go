@@ -18,7 +18,7 @@ func TestInfo(t *testing.T) {
 	app.Agent.Context.SnapshotLocation = time.UTC
 	app.Agent.Tools = tools.NewRegistry()
 	app.Agent.Limits = runtime.DefaultLimits()
-	h := New(app)
+	h := New(t.Context(), app)
 	for path, want := range map[string]string{
 		"/health":       `{"status":"ok"}`,
 		"/api/settings": `{"model":"test-model","timezone":"UTC","input_bytes":4096}`,

@@ -29,7 +29,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	server := &http.Server{
-		Addr: "127.0.0.1:" + strconv.Itoa(*port), Handler: web.New(app),
+		Addr: "127.0.0.1:" + strconv.Itoa(*port), Handler: web.New(ctx, app),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 3 * time.Minute, IdleTimeout: time.Minute,
 	}

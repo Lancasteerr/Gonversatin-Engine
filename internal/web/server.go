@@ -2,6 +2,7 @@
 package web
 
 import (
+	"context"
 	"net"
 	"net/http"
 
@@ -9,10 +10,11 @@ import (
 )
 
 // New 只接受本机访问，同源前端可以通过开发服务器代理这些路径。
-func New(app *chat.App) http.Handler {
+func New(service context.Context, app *chat.App) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health)
 	registerInfo(mux, app)
+	mux.HandleFunc("POST /api/chat", chatHandler(service, app.Agent.Limits, app.Store.ResolveConversation, app.Agent.Run))
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
