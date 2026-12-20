@@ -15,6 +15,7 @@ func New(service context.Context, app *chat.App) http.Handler {
 	mux.HandleFunc("GET /health", health)
 	registerInfo(mux, app)
 	mux.HandleFunc("POST /api/chat", chatHandler(service, app.Agent.Limits, app.Store.ResolveConversation, app.Agent.Run))
+	mux.HandleFunc("GET /api/conversations", conversationsHandler(app.Store.Conversations))
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
