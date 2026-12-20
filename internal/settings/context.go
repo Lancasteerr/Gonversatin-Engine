@@ -30,6 +30,11 @@ func RuntimeLocation(lookup Lookup) (*time.Location, error) {
 	if err != nil || !enabled {
 		return nil, err
 	}
+	return Location(lookup)
+}
+
+// Location 也用于整理日期和快照日期，即使聊天时间尾注关闭。
+func Location(lookup Lookup) (*time.Location, error) {
 	name, ok := lookup("CONTEXT_TIMEZONE")
 	if !ok {
 		name = "UTC"

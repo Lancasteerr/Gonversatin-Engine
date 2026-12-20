@@ -30,10 +30,10 @@ func main() {
 func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 	flags := flag.NewFlagSet("dreaming", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	job := flags.String("job", "short-term", "作业类型，可选 short-term 或 preferences")
+	job := flags.String("job", "short-term", "作业类型，可选 short-term、snapshot 或 preferences")
 	id := flags.Int64("conversation", 0, "只处理指定会话，默认扫描待处理会话")
 	limit := flags.Int("limit", 32, "最多处理的会话数")
-	batch := flags.Int("batch", 8, "每个会话最多整理的轮次数")
+	batch := flags.Int("batch", 8, "每批最多整理的轮数或共享记忆数")
 	once := flags.Bool("once", true, "执行一批后退出")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -41,7 +41,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 		}
 		return err
 	}
-	if flags.NArg() != 0 || *id < 0 || *limit <= 0 || *batch <= 0 || !*once || (*job != "short-term" && *job != "preferences") {
+	if flags.NArg() != 0 || *id < 0 || *limit <= 0 || *batch <= 0 || !*once || (*job != "short-term" && *job != "preferences" && *job != "snapshot") {
 		return errors.New("需要有效的作业类型、会话 ID 和批次上限，Dreaming 每次执行一批")
 	}
 	lookup, err := settings.Read(".env", os.LookupEnv)
@@ -62,6 +62,23 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 	}
 	model, err := qwen.New(cfg.QwenBaseURL, cfg.QwenAPIKey, cfg.QwenModel)
 	if err != nil {
+		return err
+	}
+	if *job == "snapshot" {
+		if *id != 0 {
+			return errors.New("共享快照不能限定会话")
+		}
+		location, err := settings.Location(lookup)
+		if err != nil {
+			return err
+		}
+		jobCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+		defer cancel()
+		dream := dreaming.DreamRun{Store: store, Complete: model.Complete, BatchSize: *batch, MaxSteps: 12, Location: location, InputTokens: budget.ContextWindowTokens - budget.OutputTokens, OutputTokens: budget.OutputTokens}
+		changed, err := dream.Run(jobCtx)
+		if err == nil && changed {
+			fmt.Fprintln(out, "已发布共享快照整理进度")
+		}
 		return err
 	}
 	input := budget.ContextWindowTokens - budget.SummaryOutputTokens
