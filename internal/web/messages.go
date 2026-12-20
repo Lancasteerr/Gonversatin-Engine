@@ -1,0 +1,54 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"time"
+
+	"gonversatin/internal/postgres"
+)
+
+type turn struct {
+	Seq       int64     `json:"seq,string"`
+	CreatedAt time.Time `json:"created_at"`
+	User      string    `json:"user"`
+	Reply     *string   `json:"reply"`
+}
+
+// 消息接口只暴露页面需要的字段。读取时倒序定位，输出时恢复自然阅读顺序。
+func messagesHandler(read func(context.Context, int64, int64, int) ([]postgres.TranscriptTurn, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := positiveID(r.PathValue("id"))
+		if !ok {
+			fail(w, 400, "无效的会话 ID", 0)
+			return
+		}
+		limit, cursor, ok := pageParams(r)
+		var before int64
+		if cursor != "" {
+			before, _ = positiveID(cursor)
+		}
+		if !ok || (cursor != "" && before == 0) {
+			fail(w, 400, "无效的分页参数", 0)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		rows, err := read(ctx, id, before, limit+1)
+		if err != nil {
+			operationError(w, err, 0)
+			return
+		}
+		out := page[turn]{Items: make([]turn, 0, limit)}
+		if len(rows) > limit {
+			rows = rows[:limit]
+			out.Next = strconv.FormatInt(rows[limit-1].Seq, 10)
+		}
+		for i := len(rows) - 1; i >= 0; i-- {
+			v := rows[i]
+			out.Items = append(out.Items, turn{Seq: v.Seq, CreatedAt: v.CreatedAt, User: v.User, Reply: v.Reply})
+		}
+		respond(w, http.StatusOK, out)
+	}
+}
