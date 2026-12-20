@@ -16,6 +16,10 @@ type journal struct {
 	nextSeq        int64
 }
 
+const insertMessage = `
+		INSERT INTO messages (conversation_id, seq, run_id, kind, content)
+		VALUES ($1, $2, $3, $4, $5::jsonb)`
+
 // Append 单条提交。assistant 消息和整份 pending 列表位于同一个 JSONB 事件。
 func (j *journal) Append(ctx context.Context, message conversation.Message) (int64, error) {
 	content, err := json.Marshal(message)
@@ -23,9 +27,7 @@ func (j *journal) Append(ctx context.Context, message conversation.Message) (int
 		return 0, err
 	}
 	seq := j.nextSeq
-	_, err = j.conn.Exec(ctx, `
-		INSERT INTO messages (conversation_id, seq, run_id, kind, content)
-		VALUES ($1, $2, $3, $4, $5::jsonb)`, j.conversationID, seq, message.RunID, string(message.Kind), content)
+	_, err = j.conn.Exec(ctx, insertMessage, j.conversationID, seq, message.RunID, string(message.Kind), content)
 	if err != nil {
 		return 0, err
 	}

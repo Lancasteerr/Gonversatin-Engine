@@ -38,7 +38,7 @@ func TestCappedToolReceiptPreservesExecutionStatus(t *testing.T) {
 				!strings.Contains(receipt.Content, "结果过大") || len(receipt.Content) > 100 {
 				t.Fatalf("结果过大不得改变真实执行状态: %+v", receipt)
 			}
-			return conversation.Message{Kind: conversation.AssistantFinal, Text: "写入完成，结果正文超限"}, nil
+			return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Reply":"写入完成，结果正文超限","Memories":[]}`}, nil
 		}),
 		Tools: toolsFunc(func(context.Context, conversation.ToolCall) conversation.ToolResult {
 			return conversation.ToolResult{Status: conversation.Succeeded, Content: strings.Repeat("大", 100)}

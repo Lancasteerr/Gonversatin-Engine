@@ -98,7 +98,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Timeout: 5 * time.Second, MaxRuns: 2,
 	}
 	agent := runtime.Runtime{
-		Model: model, Tools: tools.NewRegistry(), Context: manager,
+		CaptureFailed: func() { fmt.Fprintln(stderr, "记忆采集异常，已跳过本轮记忆") },
+		Model:         model, Tools: tools.NewRegistry(), Context: manager,
 		RunTimeout: 2 * time.Minute, ToolTimeout: 15 * time.Second, MaxSteps: 8, Limits: limits,
 	}
 	start := time.Now()

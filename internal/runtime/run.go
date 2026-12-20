@@ -31,6 +31,8 @@ type Runtime struct {
 	ToolTimeout time.Duration
 	MaxSteps    int
 	Limits      Limits
+	// 只上报降级事件，不传递可能包含用户信息的原始输出。
+	CaptureFailed func()
 }
 
 func (r Runtime) Run(ctx context.Context, conversationID int64, prompt string) (string, error) {
@@ -46,6 +48,7 @@ func (r Runtime) Run(ctx context.Context, conversationID int64, prompt string) (
 	ctx, cancel := context.WithTimeout(ctx, r.RunTimeout)
 	defer cancel()
 
+	r.Context.SystemPrompt += "\n" + finalPrompt
 	var reply string
 	err := r.Context.WithRun(ctx, conversationID, func(w *workingcontext.WorkingContext) error {
 		var err error
@@ -71,10 +74,18 @@ func (r Runtime) run(ctx context.Context, w *workingcontext.WorkingContext, prom
 		}
 		switch answer.Kind {
 		case conversation.AssistantFinal:
+			final, err := parseFinal(answer.Text)
+			if err != nil {
+				return "", err
+			}
+			if final.CaptureFailed && r.CaptureFailed != nil {
+				r.CaptureFailed()
+			}
+			answer.Text = final.Reply
 			if !r.Limits.fitsRun(w.CurrentTokens() + workingcontext.EstimateMessage(answer)) {
 				return "", ErrRunTooLarge
 			}
-			if _, err := w.Append(ctx, answer); err != nil {
+			if err := w.Finish(ctx, final.Reply, final.Memories); err != nil {
 				return "", err
 			}
 			return answer.Text, nil

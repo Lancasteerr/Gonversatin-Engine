@@ -18,6 +18,7 @@ type Journal interface {
 	Preferences(context.Context) ([]conversation.Preference, error)
 	ActivePlans(context.Context, time.Time, int) ([]conversation.Plan, error)
 	Append(context.Context, conversation.Message) (int64, error)
+	Finish(context.Context, conversation.Message, int64, []string) (int64, error)
 }
 
 // Store 在回调期间提供会话的执行权和同一份 Journal。
@@ -69,10 +70,25 @@ func (w *WorkingContext) Append(ctx context.Context, message conversation.Messag
 	if err != nil {
 		return 0, fmt.Errorf("提交 %s 消息: %w", message.Kind, err)
 	}
+	w.record(message, seq)
+	return seq, nil
+}
+
+// Finish 的首条事件是本轮已提交的用户输入。记忆仅写入存储，不进入原文窗口。
+func (w *WorkingContext) Finish(ctx context.Context, reply string, memories []string) error {
+	m := conversation.Message{RunID: w.runID, Kind: conversation.AssistantFinal, Text: reply}
+	seq, err := w.journal.Finish(ctx, m, w.current[0].Seq, memories)
+	if err != nil {
+		return fmt.Errorf("提交最终回复: %w", err)
+	}
+	w.record(m, seq)
+	return nil
+}
+
+func (w *WorkingContext) record(message conversation.Message, seq int64) {
 	message.Seq = seq
 	w.current = append(w.current, message)
 	w.currentTokens += EstimateMessage(message)
-	return seq, nil
 }
 
 // CurrentTokens 返回本轮已提交原始事件的估算开销。

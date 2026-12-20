@@ -31,6 +31,7 @@ func (f toolsFunc) Execute(ctx context.Context, call conversation.ToolCall) conv
 type testJournal struct {
 	messages []conversation.Message
 	failKind conversation.Kind
+	memories []string
 }
 
 func (j *testJournal) WithRun(_ context.Context, _ int64, fn func(workingcontext.Journal) error) error {
@@ -58,6 +59,14 @@ func (*testJournal) SaveProvisional(context.Context, []shortterm.Entry) error   
 func (*testJournal) Preferences(context.Context) ([]conversation.Preference, error) { return nil, nil }
 func (*testJournal) ActivePlans(context.Context, time.Time, int) ([]conversation.Plan, error) {
 	return nil, nil
+}
+
+func (j *testJournal) Finish(ctx context.Context, m conversation.Message, seq int64, memories []string) (int64, error) {
+	if seq != 1 {
+		return 0, errors.New("来源序号错误")
+	}
+	j.memories = memories
+	return j.Append(ctx, m)
 }
 
 func (j *testJournal) Append(_ context.Context, m conversation.Message) (int64, error) {
@@ -97,7 +106,7 @@ func TestRunCommitsBatchBeforeDispatch(t *testing.T) {
 					if last[0].Receipt == nil || last[0].Receipt.CallID != "a" || last[1].Receipt == nil || last[1].Receipt.CallID != "b" {
 						t.Fatalf("模型收到未配对的工具回执: %+v", last)
 					}
-					return conversation.Message{Kind: conversation.AssistantFinal, Text: "完成"}, nil
+					return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Reply":"完成","Memories":["项目已完成"]}`}, nil
 				}),
 				Tools: toolsFunc(func(_ context.Context, call conversation.ToolCall) conversation.ToolResult {
 					if len(journal.messages) < 2 || !journal.messages[1].ToolCalls[0].Pending || !journal.messages[1].ToolCalls[1].Pending {
@@ -109,7 +118,7 @@ func TestRunCommitsBatchBeforeDispatch(t *testing.T) {
 			}
 			answer, err := r.Run(t.Context(), 1, "测试")
 			wantSuccess := tc.failKind == "" && tc.maxSteps == 2
-			if !reflect.DeepEqual(executed, tc.want) || (err == nil) != wantSuccess || (wantSuccess && answer != "完成") {
+			if !reflect.DeepEqual(executed, tc.want) || (err == nil) != wantSuccess || wantSuccess && (answer != "完成" || len(journal.memories) != 1 || journal.messages[len(journal.messages)-1].Text != "完成") {
 				t.Fatalf("执行=%v, 回答=%q, 错误=%v", executed, answer, err)
 			}
 		})
@@ -122,7 +131,7 @@ func TestDirectAnswer(t *testing.T) {
 		Context:    workingcontext.Manager{Store: journal, Budget: workingcontext.DefaultBudget()},
 		RunTimeout: time.Second, ToolTimeout: time.Second, MaxSteps: 1,
 		Model: modelFunc(func(context.Context, conversation.ModelRequest) (conversation.Message, error) {
-			return conversation.Message{Kind: conversation.AssistantFinal, Text: "直接回答"}, nil
+			return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Reply":"直接回答","Memories":[]}`}, nil
 		}),
 		Tools: toolsFunc(func(context.Context, conversation.ToolCall) conversation.ToolResult {
 			t.Error("直接回答不应执行工具")
@@ -150,7 +159,7 @@ func TestToolTimeoutIsRecordedAsUnconfirmed(t *testing.T) {
 			if receipt == nil || receipt.CallID != "a" || receipt.Source != conversation.FromRuntime || receipt.Status != conversation.Unconfirmed {
 				t.Fatalf("模型未收到已保存的超时说明: %+v", receipt)
 			}
-			return conversation.Message{Kind: conversation.AssistantFinal, Text: "结果未确认"}, nil
+			return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Reply":"结果未确认","Memories":[]}`}, nil
 		}),
 		Tools: toolsFunc(func(ctx context.Context, _ conversation.ToolCall) conversation.ToolResult {
 			<-ctx.Done()
@@ -182,5 +191,24 @@ func TestOversizedToolResultStopsBeforeNextModelCall(t *testing.T) {
 	if !errors.Is(err, workingcontext.ErrBudgetExceeded) || steps != 1 || len(journal.messages) != 3 ||
 		journal.messages[2].Receipt == nil || journal.messages[2].Receipt.Content != content {
 		t.Fatalf("超限后应保留完整回执并终止，调用=%d，错误=%v", steps, err)
+	}
+}
+
+// 采集异常仍然只交付一次回复，且不重试模型。
+func TestBadMemoriesKeepReply(t *testing.T) {
+	j := &testJournal{}
+	var calls, failures int
+	r := Runtime{Context: workingcontext.Manager{Store: j, Budget: workingcontext.DefaultBudget()}, RunTimeout: time.Second, ToolTimeout: time.Second, MaxSteps: 2,
+		Tools: toolsFunc(nil), CaptureFailed: func() { failures++ },
+		Model: modelFunc(func(_ context.Context, req conversation.ModelRequest) (conversation.Message, error) {
+			calls++
+			if !strings.Contains(req.Messages[0].Text, finalPrompt) {
+				t.Fatal("缺少最终协议")
+			}
+			return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Reply":"收到","Memories":["私密",1]}`}, nil
+		})}
+	reply, err := r.Run(t.Context(), 1, "测试")
+	if err != nil || reply != "收到" || calls != 1 || failures != 1 || len(j.memories) != 0 || len(j.messages) != 2 || j.messages[1].Text != reply {
+		t.Fatalf("采集降级失败 %v", err)
 	}
 }
