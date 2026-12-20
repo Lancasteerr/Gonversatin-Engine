@@ -11,10 +11,3 @@ type Turn struct {
 	User        string
 	Reply       string
 }
-
-// Plan 是由业务维护的时效计划，组装器只读取当前有效的记录。
-type Plan struct {
-	Key       string
-	Text      string
-	ExpiresAt time.Time
-}

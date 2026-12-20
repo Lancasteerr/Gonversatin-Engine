@@ -19,11 +19,11 @@ import (
 // PostgreSQL 集成测试在独立 schema 应用迁移，并在测试结束时只清理自己的 schema。
 func integrationStore(t *testing.T) (*Store, *pgx.Conn) {
 	t.Helper()
-	return migratedStore(t, nil)
+	return migratedStore(t, "", "")
 }
 
-// 升级测试在旧版本结构中先写入真实数据，其余测试从空库顺序执行全部迁移。
-func migratedStore(t *testing.T, beforeShared func(*pgx.Conn)) (*Store, *pgx.Conn) {
+// 升级测试在指定迁移前写入旧版数据，其余测试从空库顺序执行全部迁移。
+func migratedStore(t *testing.T, before, seedSQL string) (*Store, *pgx.Conn) {
 	t.Helper()
 	dsn := os.Getenv("GONVERSATIN_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -60,8 +60,10 @@ func migratedStore(t *testing.T, beforeShared func(*pgx.Conn)) (*Store, *pgx.Con
 		t.Fatal("没有找到数据库迁移")
 	}
 	for _, path := range paths {
-		if beforeShared != nil && filepath.Base(path) == "0005_shared_memory.sql" {
-			beforeShared(admin)
+		if filepath.Base(path) == before {
+			if _, err := admin.Exec(ctx, seedSQL); err != nil {
+				t.Fatalf("在 %s 前写入旧版数据: %v", before, err)
+			}
 		}
 		migration, err := os.ReadFile(path)
 		if err != nil {

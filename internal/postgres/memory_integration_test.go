@@ -140,7 +140,7 @@ func TestPostgresRecentMemoryReuseAndDreaming(t *testing.T) {
 	}
 }
 
-func TestPostgresMemoryWindowAndPlans(t *testing.T) {
+func TestPostgresRetainsOldProvisionalSummary(t *testing.T) {
 	store, admin := integrationStore(t)
 	ctx := t.Context()
 	id, err := store.ResolveConversation(ctx, 0)
@@ -163,28 +163,6 @@ func TestPostgresMemoryWindowAndPlans(t *testing.T) {
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM short_term_entries WHERE conversation_id = $1 AND run_id = 'run1'`, id).
 		Scan(&retained); err != nil || retained != 1 {
 		t.Fatalf("旧临时概要应保留: %d %v", retained, err)
-	}
-	now := time.Now().UTC().Truncate(time.Second)
-	for _, item := range []struct {
-		key, status string
-		expiry      time.Time
-	}{
-		{"valid", "active", now.Add(time.Hour)}, {"edge", "active", now}, {"done", "completed", now.Add(time.Hour)},
-	} {
-		if err := store.SavePlan(ctx, id, conversation.Plan{Key: item.key, Text: item.key, ExpiresAt: item.expiry}, item.status); err != nil {
-			t.Fatal(err)
-		}
-	}
-	err = store.WithRun(ctx, id, func(j workingcontext.Journal) error {
-		journal := j.(*journal)
-		plans, err := journal.ActivePlans(ctx, now, 12)
-		if err != nil || len(plans) != 1 || plans[0].Key != "valid" {
-			t.Fatalf("时效计划筛选错误: %+v %v", plans, err)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
