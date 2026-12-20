@@ -28,6 +28,6 @@ flowchart LR
 
 ## Between runs
 
-`cmd/dreaming` derives summaries and preferences from original messages. `cmd/plan` maintains plans directly. Both commands run independently and share data with `chat` through PostgreSQL.
+`cmd/dreaming` summarizes messages and updates the shared snapshot from new memories. `cmd/plan` maintains plans directly. Both commands run independently and share data with `chat` through PostgreSQL.
 
 Source · [cmd/chat/main.go](../../../cmd/chat/main.go) · [internal/workingcontext/context.go](../../../internal/workingcontext/context.go)

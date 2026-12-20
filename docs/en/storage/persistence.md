@@ -21,9 +21,10 @@ Message 2 contains call `C1` in its JSON payload. Receipt 3 references message 2
 | --- | --- |
 | `short_term_entries` | Per-run summary, source and sequence numbers of the prompt and final answer |
 | `short_term_progress` | Progress and version for the short-term job |
-| `preference_snapshots` | Conversation preferences and processing progress |
+| `memories` | Content, conversation ID, source user sequence and message timestamp |
+| `user_snapshot` | Shared tree and global memory cursor |
 | `conversation_plans` | Description, status and expiry keyed by conversation and plan key |
 
-Summary updates preserve the original messages. Chat writes and [recovery](../runtime/recovery.md) operate on individual messages. Background jobs publish memory in batches.
+Inputs and tool events commit individually. The final reply and captured memories commit together. Short transactions serialize appends before allocating memory IDs so the cursor cannot skip an earlier uncommitted ID.
 
-Source · [migrations/0001_init.sql](../../../migrations/0001_init.sql) · [migrations/0002_short_term.sql](../../../migrations/0002_short_term.sql) · [migrations/0003_preferences_and_plans.sql](../../../migrations/0003_preferences_and_plans.sql) · [migrations/0004_history_pages.sql](../../../migrations/0004_history_pages.sql)
+Source · [migrations/0001_init.sql](../../../migrations/0001_init.sql) · [migrations/0002_short_term.sql](../../../migrations/0002_short_term.sql) · [migrations/0003_preferences_and_plans.sql](../../../migrations/0003_preferences_and_plans.sql) · [migrations/0004_history_pages.sql](../../../migrations/0004_history_pages.sql) · [migrations/0005_shared_memory.sql](../../../migrations/0005_shared_memory.sql) · [migrations/0006_retire_preferences.sql](../../../migrations/0006_retire_preferences.sql)

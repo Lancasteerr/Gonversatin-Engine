@@ -28,6 +28,6 @@ flowchart LR
 
 ## 跨轮次的数据
 
-`cmd/dreaming` 从原始消息生成概要和偏好。`cmd/plan` 直接维护计划。两个命令都通过 PostgreSQL 与 `chat` 共享数据，可以独立运行。
+`cmd/dreaming` 从原始消息生成概要，从新增记忆更新共享用户快照。`cmd/plan` 直接维护计划。两个命令都通过 PostgreSQL 与 `chat` 共享数据，可以独立运行。
 
 源码 · [cmd/chat/main.go](../../../cmd/chat/main.go) · [internal/workingcontext/context.go](../../../internal/workingcontext/context.go)

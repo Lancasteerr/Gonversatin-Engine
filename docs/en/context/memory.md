@@ -2,13 +2,13 @@
 
 [Docs](../README.md) · [简体中文](../../zh-CN/context/memory.md)
 
-Memory belongs to a conversation. Two conversations maintain separate preferences even when they belong to the same user.
+All conversations share the latest published snapshot. Raw history, summaries and external plans remain conversation-specific. Even with the runtime time suffix disabled, the snapshot includes today’s date in the configured time zone. The model uses dates and context to interpret temporary requests.
 
 | Information | Source | Purpose |
 | --- | --- | --- |
 | Recent messages | Completed runs, including tool records | Preserve arguments, results and answer details |
 | Short-term summaries | Each turn’s prompt and final answer | Cover older exchanges in less space |
-| Long-term preferences | Original exchanges processed by Dreaming, with user message sequence numbers | Guide later responses, such as preferred writing style |
+| Shared snapshot | DreamRun edits the previous snapshot using new memories | Supplies relevant preferences, background, decisions and project progress |
 | Active plans | External input through `plan` | Supply ongoing tasks and expiry times |
 
 ## Short-term window

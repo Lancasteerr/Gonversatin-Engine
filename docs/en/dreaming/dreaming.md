@@ -2,23 +2,28 @@
 
 [Docs](../README.md) · [简体中文](../../zh-CN/dreaming/dreaming.md)
 
-Dreaming derives memory from completed exchanges. Each job reads the original turns and tracks the final message sequence it has processed. The jobs can run on independent schedules.
+Short-term summaries use completed turns from each conversation. The shared snapshot consumes new memories captured during chat. Schedule each job externally. Each invocation processes one batch.
 
 ```powershell
 go run ./cmd/dreaming --job short-term
-go run ./cmd/dreaming --job preferences
+go run ./cmd/dreaming --job snapshot
 ```
 
 ## Short-term summaries
 
 `short-term` processes new turns first, then backfills earlier gaps in batches, and asks the model for one summary per turn. Each run has one summary slot per conversation. Chat can fill an empty slot provisionally. The job can replace that entry and advance its progress in the same publication.
 
-## Preferences
+## Shared snapshot
 
-`preferences` sends the previous preferences and new turns to the model. Each preference points to a user message through `source_seq`. For example, “Please reply in Chinese from now on” can become a preference traceable to that prompt. After validation, the job saves the snapshot and progress together.
+Suppose the user decides to skip a vector database because the first release has a small data set. Chat records the decision in `memories`. Once `snapshot` runs, a fresh conversation can see the decision, reason and scope. Raw history, summaries and plans stay local to each conversation.
 
-## Scheduling
+1. Read a contiguous batch after the global cursor. The default is eight memories. Use `--batch` to change it. The snapshot job rejects a conversation ID and skips inference when no new memories exist.
+2. The model sees the date, the current tree and the new memories. It edits a working copy with `create_node`, `update_node` and `remove_node`. Omitted fields stay unchanged. Explicit `null` clears optional fields. Use `parent_id` to move nodes. Only leaves can be removed.
+3. Use `memory_ids` to associate new evidence or `source_node_ids` to inherit activity from other nodes. A repeat can refresh activity without changing the text. Editing alone never resets the clock. The model sees hours of inactivity for a node and its subtree separately. It can condense details and preserve useful outcomes. Silence alone does not establish completion.
+4. A final response of `完成` publishes the tree and cursor atomically. A batch can advance the cursor without changing the tree. A stale cursor cannot overwrite a newer version. The next invocation retries a failed batch. Processed memories remain stored and are excluded from future batches.
 
-Each invocation processes one batch and exits. If one conversation fails, the command continues with the others and reports errors at the end. Unpublished results leave progress unchanged so a later invocation can retry.
+## Limits
 
-Source · [cmd/dreaming/main.go](../../../cmd/dreaming/main.go) · [internal/dreaming/short_term.go](../../../internal/dreaming/short_term.go) · [internal/dreaming/preferences.go](../../../internal/dreaming/preferences.go)
+Each snapshot run has up to 12 model calls and 90 seconds. The serialized tree can occupy a third of the input budget in bytes. The first request reserves one fifth for changes and tool receipts. If the first memory does not fit, increase the window or adjust the output reservation. Invalid edits, budget failures and interruptions prevent publication. The short-term job accepts `--conversation` and `--limit`.
+
+Source · [cmd/dreaming/main.go](../../../cmd/dreaming/main.go) · [internal/dreaming/short_term.go](../../../internal/dreaming/short_term.go) · [internal/dreaming/run.go](../../../internal/dreaming/run.go)

@@ -21,9 +21,10 @@
 | --- | --- |
 | `short_term_entries` | 每轮概要、来源及对应的用户和最终回复序号 |
 | `short_term_progress` | 短期作业的处理进度和版本 |
-| `preference_snapshots` | 会话偏好及处理进度 |
+| `memories` | 记忆正文、来源会话、用户消息序号和时间 |
+| `user_snapshot` | 单账号共享的节点树及全局记忆游标 |
 | `conversation_plans` | 以会话和计划键定位的描述、状态与到期时间 |
 
-概要更新保留原始消息。聊天期间的写入与[中断恢复](../runtime/recovery.md)按消息处理，后台作业按批发布记忆。
+用户输入与工具事件逐条提交，最终回复和本轮记忆一起提交。分配全局记忆序号前在短事务中串行化写入，防止先提交的较大序号越过尚未提交的小序号。
 
-源码 · [migrations/0001_init.sql](../../../migrations/0001_init.sql) · [migrations/0002_short_term.sql](../../../migrations/0002_short_term.sql) · [migrations/0003_preferences_and_plans.sql](../../../migrations/0003_preferences_and_plans.sql) · [migrations/0004_history_pages.sql](../../../migrations/0004_history_pages.sql)
+源码 · [migrations/0001_init.sql](../../../migrations/0001_init.sql) · [migrations/0002_short_term.sql](../../../migrations/0002_short_term.sql) · [migrations/0003_preferences_and_plans.sql](../../../migrations/0003_preferences_and_plans.sql) · [migrations/0004_history_pages.sql](../../../migrations/0004_history_pages.sql) · [migrations/0005_shared_memory.sql](../../../migrations/0005_shared_memory.sql) · [migrations/0006_retire_preferences.sql](../../../migrations/0006_retire_preferences.sql)

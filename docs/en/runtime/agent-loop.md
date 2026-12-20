@@ -24,11 +24,15 @@ sequenceDiagram
     R->>W: Append(tool_receipt)
     R->>W: Prepare()
     R->>M: Complete(request)
-    M-->>R: 17 × 23 = 391
-    R->>W: Append(assistant_final)
+    M-->>R: {"Reply":"17 × 23 = 391","Memories":[]}
+    R->>W: Finish(Reply, Memories)
 ```
 
 The first `Prepare` includes the prompt and available tools. The second also includes the model’s call and the tool result, `391`. The model can request more tools or answer directly. The runtime commits the final answer before returning its text to the CLI. The conversation lock is released as the run exits.
+
+## Final output
+
+The last inference produces `Reply` and a string array, `Memories`. Only the reply reaches chat history and stdout. An empty array is valid. If memories are missing or invalid, chat keeps the valid reply, discards the whole batch and reports the issue to stderr. A truncated response or unreadable reply stops the run without exposing internal data. Tools are never replayed automatically.
 
 ## Stopping conditions
 

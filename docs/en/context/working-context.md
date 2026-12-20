@@ -5,14 +5,14 @@
 Each run loads any interrupted tool batch from the previous run into its own working context.
 
 - `Append` commits a message, adds the sequenced message to the current run and updates its estimated cost.
-- The first `Prepare` selects history. Later calls reuse it, refresh preferences, plans and current input, and shrink history when necessary.
+- The first `Prepare` selects history. Later calls reuse it, refresh the user snapshot, plans and current input, and shrink history when necessary.
 
 ## Input order
 
 The default path sends selected content in this order, skipping empty sections.
 
 1. System prompt.
-2. Preferences, active plans and recent summaries as separate user messages.
+2. The shared user snapshot, active plans and recent summaries as separate user messages.
 3. Selected complete runs, oldest first.
 4. Tool calls and receipts from an interrupted previous run.
 5. The current prompt, calls and receipts.

@@ -10,11 +10,15 @@ Use Go 1.25+, PostgreSQL and a Qwen model with tool calling. From the project ro
 
 Process environment variables take precedence over the current directory’s `.env`, followed by built-in defaults. Set `$env:DATABASE_URL` separately for `psql` to point to the same database. Apply pending migrations in order.
 
+Stop older chat and background processes before upgrading. Migration 0006 permanently drops the old preference table and its data. The shared snapshot starts empty. Existing messages, summaries and plans stay intact. No history is imported.
+
 ```powershell
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0001_init.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0002_short_term.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0003_preferences_and_plans.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0004_history_pages.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0005_shared_memory.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0006_retire_preferences.sql
 go run ./cmd/chat --prompt "Use multiply to calculate 17 times 23"
 go run ./cmd/chat --conversation 1 --prompt "What was the product?"
 ```
@@ -23,11 +27,13 @@ Replace `1` in the second chat command with the conversation ID printed to stder
 
 ## Memory and plans
 
+All conversations share one account snapshot. Chat captures memories with the final reply. Other conversations see the changes after the next successful `snapshot` job. Replace any scheduled `preferences` command with `snapshot`.
+
 Each [Dreaming](docs/en/dreaming/dreaming.md) invocation processes one batch and exits. An external scheduler can run the short-term job more frequently. The last command adds a [plan](docs/en/context/memory.md) to conversation `1` that expires in seven days.
 
 ```powershell
 go run ./cmd/dreaming --job short-term
-go run ./cmd/dreaming --job preferences
+go run ./cmd/dreaming --job snapshot
 go run ./cmd/plan --conversation 1 --key review --text "Organize materials for review" --expires "$( (Get-Date).AddDays(7).ToString('o') )"
 ```
 

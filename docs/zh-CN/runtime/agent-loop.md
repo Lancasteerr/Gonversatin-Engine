@@ -24,11 +24,15 @@ sequenceDiagram
     R->>W: Append(tool_receipt)
     R->>W: Prepare()
     R->>M: Complete(request)
-    M-->>R: 17 × 23 = 391
-    R->>W: Append(assistant_final)
+    M-->>R: {"Reply":"17 × 23 = 391","Memories":[]}
+    R->>W: Finish(Reply, Memories)
 ```
 
 第一次 `Prepare` 组装当前问题和可用工具。第二次还包含模型发出的调用和工具返回的 `391`。模型可以继续请求工具，也可以直接回复。Runtime 在最终回复提交后将文本返回给 CLI，并在退出本轮时释放会话锁。
+
+## 最终输出
+
+Chat Run 在同一次最终推理中生成 `Reply` 和字符串数组 `Memories`。仅回复正文进入聊天历史和 stdout。空数组表示没有新记忆。若可提取有效回复，但记忆字段缺失或有不合规项，则保留回复、跳过整批记忆并在 stderr 报告异常。无法解析回复或输出被截断时终止，避免暴露内部数据。工具不会自动重跑。
 
 ## 停止条件
 
