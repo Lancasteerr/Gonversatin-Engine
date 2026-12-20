@@ -8,6 +8,7 @@ import (
 
 	"gonversatin/internal/conversation"
 	"gonversatin/internal/shortterm"
+	"gonversatin/internal/snapshot"
 )
 
 // Journal 的作用域是一轮会话执行，Append 返回提交后的消息序号。
@@ -15,7 +16,7 @@ type Journal interface {
 	historyReader
 	gapStore
 	InterruptedRun(context.Context) ([]conversation.Message, error)
-	Preferences(context.Context) ([]conversation.Preference, error)
+	Snapshot(context.Context) (snapshot.Tree, error)
 	ActivePlans(context.Context, time.Time, int) ([]conversation.Plan, error)
 	Append(context.Context, conversation.Message) (int64, error)
 	Finish(context.Context, conversation.Message, int64, []string) (int64, error)
@@ -27,12 +28,13 @@ type Store interface {
 }
 
 type Manager struct {
-	Store           Store
-	SystemPrompt    string
-	Budget          Budget
-	Fallback        shortterm.Fallback
-	RuntimeLocation *time.Location
-	Observe         func(Observation)
+	Store            Store
+	SystemPrompt     string
+	Budget           Budget
+	Fallback         shortterm.Fallback
+	RuntimeLocation  *time.Location
+	SnapshotLocation *time.Location
+	Observe          func(Observation)
 }
 
 // WorkingContext 只在当前 Run 内使用。消息提交成功后才进入内存上下文。

@@ -34,7 +34,7 @@ func (w *WorkingContext) Prepare(ctx context.Context, tools []conversation.ToolD
 	if !takeMessages(recovery, &remaining) {
 		recovery = nil
 	}
-	memory, err := w.memoryPrefix(ctx, now)
+	memory, err := w.memoryPrefix(ctx, now, remaining)
 	if err != nil {
 		return conversation.ModelRequest{}, err
 	}

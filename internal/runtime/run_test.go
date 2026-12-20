@@ -10,6 +10,7 @@ import (
 
 	"gonversatin/internal/conversation"
 	"gonversatin/internal/shortterm"
+	"gonversatin/internal/snapshot"
 	"gonversatin/internal/workingcontext"
 )
 
@@ -55,8 +56,8 @@ func (*testJournal) ReadShortTerm(context.Context, []string) ([]shortterm.Entry,
 func (*testJournal) MissingTurns(context.Context, int64, int64, int) ([]conversation.Turn, error) {
 	return nil, nil
 }
-func (*testJournal) SaveProvisional(context.Context, []shortterm.Entry) error       { return nil }
-func (*testJournal) Preferences(context.Context) ([]conversation.Preference, error) { return nil, nil }
+func (*testJournal) SaveProvisional(context.Context, []shortterm.Entry) error { return nil }
+func (*testJournal) Snapshot(context.Context) (snapshot.Tree, error)          { return nil, nil }
 func (*testJournal) ActivePlans(context.Context, time.Time, int) ([]conversation.Plan, error) {
 	return nil, nil
 }

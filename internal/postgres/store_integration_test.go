@@ -19,6 +19,12 @@ import (
 // PostgreSQL 集成测试在独立 schema 应用迁移，并在测试结束时只清理自己的 schema。
 func integrationStore(t *testing.T) (*Store, *pgx.Conn) {
 	t.Helper()
+	return migratedStore(t, nil)
+}
+
+// 升级测试在旧版本结构中先写入真实数据，其余测试从空库顺序执行全部迁移。
+func migratedStore(t *testing.T, beforeShared func(*pgx.Conn)) (*Store, *pgx.Conn) {
+	t.Helper()
 	dsn := os.Getenv("GONVERSATIN_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("需要设置 GONVERSATIN_TEST_DATABASE_URL 才运行 PostgreSQL 集成测试")
@@ -54,6 +60,9 @@ func integrationStore(t *testing.T) (*Store, *pgx.Conn) {
 		t.Fatal("没有找到数据库迁移")
 	}
 	for _, path := range paths {
+		if beforeShared != nil && filepath.Base(path) == "0005_shared_memory.sql" {
+			beforeShared(admin)
+		}
 		migration, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

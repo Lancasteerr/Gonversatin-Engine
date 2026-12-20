@@ -207,7 +207,7 @@ func TestPostgresDreamingBackfillsOldGap(t *testing.T) {
 	if _, err := admin.Exec(ctx, `DELETE FROM short_term_entries WHERE conversation_id=$1 AND run_id='run1'`, id); err != nil {
 		t.Fatal(err)
 	}
-	pending, err := store.PendingConversations(ctx, false, 10)
+	pending, err := store.PendingConversations(ctx, 10)
 	if err != nil || len(pending) != 1 || pending[0] != id {
 		t.Fatalf("旧缺口应重新调度: %v %v", pending, err)
 	}
@@ -220,44 +220,6 @@ func TestPostgresDreamingBackfillsOldGap(t *testing.T) {
 		FROM short_term_progress WHERE conversation_id = $1`, id).Scan(&cursor, &version, &rows)
 	if err != nil || cursor != 8 || version != 2 || rows != 4 || calls != 2 {
 		t.Fatalf("旧轮次回填只更新版本: 游标=%d 版本=%d 行数=%d 调用=%d 错误=%v", cursor, version, rows, calls, err)
-	}
-}
-
-func TestPostgresPreferencesUpdateIndependently(t *testing.T) {
-	store, admin := integrationStore(t)
-	ctx := t.Context()
-	id, err := store.ResolveConversation(ctx, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seedTurns(t, store, id, 1, 2)
-	job := dreaming.Preferences{
-		Store: store, BatchRuns: 1, InputTokens: 10000, OutputTokens: 1024,
-		Complete: func(_ context.Context, req conversation.ModelRequest) (conversation.Message, error) {
-			body := req.Messages[1].Text
-			text := `[{"op":"upsert","key":"learning","text":"用例题学习","source_seq":1}]`
-			if strings.Contains(body, "用户原文 run2") {
-				text = `[{"op":"upsert","key":"learning","text":"用小项目学习","source_seq":3}]`
-			}
-			return conversation.Message{Kind: conversation.AssistantFinal, Text: text}, nil
-		},
-	}
-	for range 2 {
-		if ok, err := job.Run(ctx, id); err != nil || !ok {
-			t.Fatalf("长期偏好发布失败: %v %v", ok, err)
-		}
-	}
-	pending, err := store.PendingConversations(ctx, true, 10)
-	if err != nil || len(pending) != 0 {
-		t.Fatalf("追平后仍有长期作业: %v %v", pending, err)
-	}
-	var cursor, shortVersions int
-	var content string
-	err = admin.QueryRow(ctx, `SELECT through_seq, preferences->0->>'text',
-		(SELECT count(*) FROM short_term_progress WHERE conversation_id = $1)
-		FROM preference_snapshots WHERE conversation_id = $1`, id).Scan(&cursor, &content, &shortVersions)
-	if err != nil || cursor != 4 || content != "用小项目学习" || shortVersions != 0 {
-		t.Fatalf("偏好应更新且短期游标独立: %d %s %d %v", cursor, content, shortVersions, err)
 	}
 }
 

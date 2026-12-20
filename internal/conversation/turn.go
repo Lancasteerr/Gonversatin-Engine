@@ -18,10 +18,3 @@ type Plan struct {
 	Text      string
 	ExpiresAt time.Time
 }
-
-// Preference 的来源序号指向原始用户消息。
-type Preference struct {
-	Key       string `json:"key"`
-	Text      string `json:"text"`
-	SourceSeq int64  `json:"source_seq"`
-}
