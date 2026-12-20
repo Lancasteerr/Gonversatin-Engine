@@ -10,10 +10,11 @@ import (
 )
 
 type turn struct {
-	Seq       int64     `json:"seq,string"`
-	CreatedAt time.Time `json:"created_at"`
-	User      string    `json:"user"`
-	Reply     *string   `json:"reply"`
+	Tools     []toolStatus `json:"tools,omitempty"`
+	Seq       int64        `json:"seq,string"`
+	CreatedAt time.Time    `json:"created_at"`
+	User      string       `json:"user"`
+	Reply     *string      `json:"reply"`
 }
 
 // 消息接口只暴露页面需要的字段。读取时倒序定位，输出时恢复自然阅读顺序。
@@ -47,7 +48,10 @@ func messagesHandler(read func(context.Context, int64, int64, int) ([]postgres.T
 		}
 		for i := len(rows) - 1; i >= 0; i-- {
 			v := rows[i]
-			out.Items = append(out.Items, turn{Seq: v.Seq, CreatedAt: v.CreatedAt, User: v.User, Reply: v.Reply})
+			out.Items = append(out.Items, turn{
+				Seq: v.Seq, CreatedAt: v.CreatedAt, User: v.User, Reply: v.Reply,
+				Tools: toolStatuses(v.ToolEvents),
+			})
 		}
 		respond(w, http.StatusOK, out)
 	}
