@@ -2,7 +2,7 @@
 
 [English](README.md) · [中文文档](docs/zh-CN/README.md) · [Agent 运行循环](docs/zh-CN/runtime/agent-loop.md) · [工作上下文](docs/zh-CN/context/working-context.md)
 
-用 Go 构建的对话引擎。每次运行 CLI 接收一条输入，通过 Qwen 调用工具或生成回复。PostgreSQL 保存对话与工具记录，供后续运行组装上下文。
+用 Go 构建的对话引擎。支持命令行和本地 [Web API](docs/zh-CN/web/api.md)，通过 Qwen 调用工具或生成回复。PostgreSQL 保存对话与工具记录，供后续运行组装上下文。
 
 ## 快速开始
 
@@ -26,6 +26,12 @@ go run ./cmd/chat --conversation 1 --prompt "刚才的乘积是多少？"
 
 第二条聊天命令中的 `1` 替换为首次运行写入 stderr 的会话 ID。stdout 输出最终回复。
 
+## 本地 Web 服务
+
+完成上述配置和迁移后运行 `go run ./cmd/web`，再访问 [健康检查](http://127.0.0.1:8080/health)。默认只监听本机，不提供登录或前端页面。CLI 与 Web 共享数据库，可用同一会话 ID 续聊。
+
+[接口说明与 PowerShell 联调示例](docs/zh-CN/web/api.md) · [V1 功能范围](docs/zh-CN/web/v1-capabilities.md)
+
 ## 记忆
 
 单账号模式下，所有会话共享[用户快照](docs/zh-CN/context/memory.md)。首次创建快照时从空树开始，不回填旧对话。聊天结束时同步提炼记忆。运行 `snapshot` 后，新会话才能读取更新。将原有 `preferences` 调度改为 `snapshot`。
@@ -47,7 +53,7 @@ go run ./cmd/dreaming --job snapshot
 | `CONTEXT_TIMEZONE` | UTC |
 | `CONTEXT_SUMMARY_OUTPUT_TOKENS` | 1024 |
 
-[上下文预算](docs/zh-CN/context/context-budget.md)按模型窗口分配。近期原文最多占 30%，概要占 20% 并可使用原文余量。聊天始终启用记忆，stderr 输出预算、临时概要统计和耗时。
+[上下文预算](docs/zh-CN/context/context-budget.md)按模型窗口分配。近期原文最多占 30%，概要占 20% 并可使用原文余量。聊天始终启用记忆，CLI 的 stderr 输出预算、临时概要统计和耗时。
 
 ## 验证
 

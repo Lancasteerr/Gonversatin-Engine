@@ -4,6 +4,11 @@
 
 [快速开始](../../README.zh-CN.md) · [跟踪一次工具调用](runtime/agent-loop.md) · [查看模型输入](context/working-context.md)
 
+## 本地 Web 服务
+
+- [接口说明与联调](web/api.md)
+- [V1 功能范围与前后端分工](web/v1-capabilities.md)
+
 ## 基础概念
 
 - [项目概述与现有能力](concepts/overview.md)

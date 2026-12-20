@@ -2,6 +2,22 @@
 
 本地单用户服务默认监听 `127.0.0.1:8080`。沿用聊天 CLI 的环境配置，在项目根目录运行 `go run ./cmd/web`。可用 `-port 8081` 更换端口。请使用同源代理并将上游 Host 设为本机地址。服务没有登录鉴权，请勿转发至公网。
 
+首次运行先按[快速开始](../../../README.zh-CN.md)配置服务和数据库。已有数据库请先查看升级说明，勿重复执行迁移。服务使用与 CLI 相同的模型和存储，启动时读取配置。地址栏打开根路径不会显示聊天页面。
+
+## 接口索引
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/health` | 服务探活 |
+| GET | `/api/settings` | 模型、时区和输入上限 |
+| GET | `/api/tools` | 聊天可用工具 |
+| POST | `/api/chat` | 发送首条消息或续聊 |
+| GET | `/api/conversations` | 会话列表 |
+| GET | `/api/conversations/{id}/messages` | 按轮读取历史及工具状态 |
+| GET | `/api/memory/snapshot` | 查看已发布的共享快照 |
+
+请求和响应使用 UTF-8，成功状态码为 200。会话 ID 和消息序号用十进制字符串传输，取值为正整数，不带符号和前导零。时间戳使用 UTC 的 RFC 3339 格式。所有响应禁用缓存。
+
 ## 服务与配置
 
 下列接口均返回 HTTP 200 和 JSON。配置内容以进程启动时读取的值为准。
@@ -57,3 +73,41 @@
 ## 只读记忆
 
 `GET /api/memory/snapshot` 直接返回已发布的共享快照节点数组，例如 `[{"id":"a","title":"项目","children":[{"id":"b","title":"客户端"}]}]`。空快照为 `[]`。节点按需包含 `content`、`time`、`status`、`last_active_at` 和 `children`。不会触发整理、返回内部游标或展示待发布记忆。
+
+## 本地联调
+
+在另一个 PowerShell 窗口运行以下示例。两次 POST 会调用配置的模型并创建真实对话。若只需要确认服务可用，执行前两行即可。
+
+```powershell
+$base = 'http://127.0.0.1:8080'
+Invoke-RestMethod "$base/health"
+Invoke-RestMethod "$base/api/settings"
+Invoke-RestMethod "$base/api/tools"
+
+# 用 UTF-8 发送中文，保留返回的会话 ID 字符串。
+function Send-GonversationText([hashtable]$Message) {
+    $body = [Text.Encoding]::UTF8.GetBytes(($Message | ConvertTo-Json -Compress))
+    Invoke-RestMethod "$base/api/chat" -Method Post -ContentType 'application/json; charset=utf-8' -Body $body
+}
+
+$first = Send-GonversationText @{ text = '请调用 multiply 计算 17 乘以 23' }
+$first
+$id = $first.conversation_id
+Send-GonversationText @{ conversation_id = $id; text = '刚才的结果加 9 是多少？' }
+
+Invoke-RestMethod "$base/api/conversations"
+$history = "$base/api/conversations/$id/messages"
+$latest = Invoke-RestMethod "${history}?limit=1"
+$latest.items
+if ($latest.next_cursor) {
+    $cursor = [Uri]::EscapeDataString($latest.next_cursor)
+    (Invoke-RestMethod "${history}?limit=1&cursor=$cursor").items
+}
+Invoke-RestMethod "$base/api/memory/snapshot"
+```
+
+首轮结果应为 391，续聊为 400。如果模型实际调用了工具，首轮历史会包含 `multiply` 和执行状态。刷新时使用不带游标的地址。首轮请求断开后如果尚未看到会话，等待消息提交后再手动刷新列表。
+
+### 自动测试
+
+`go test -count=1 ./...` 会运行常规测试。设置独立测试库的 `GONVERSATIN_TEST_DATABASE_URL` 后，还会在临时 schema 中验证断线落库、会话互斥、超时释放、工具历史、快照和跨入口续聊。测试使用模拟模型，不调用线上服务。
