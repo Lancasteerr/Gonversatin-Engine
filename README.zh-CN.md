@@ -10,7 +10,7 @@
 
 进程环境变量优先于当前目录的 `.env`，未配置的项使用代码默认值。为 `psql` 单独设置同一数据库的 `$env:DATABASE_URL`。按顺序执行尚未应用的迁移。
 
-升级前停止旧版聊天和后台任务。迁移 0006 会永久删除旧偏好表及数据。共享快照从空树开始，不回填旧对话。原始消息、短期概要和外部计划保留。
+升级前停止旧版聊天和后台任务，停用对旧版 `plan` 命令的调用。迁移 0006 永久删除旧偏好表。**迁移 0007 永久删除会话计划表及全部记录**，不导出数据，也不导入共享快照。原始消息、短期概要、记忆和已发布的快照均保留。
 
 ```powershell
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0001_init.sql
@@ -19,25 +19,23 @@ psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0003_preferences_and_p
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0004_history_pages.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0005_shared_memory.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0006_retire_preferences.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0007_retire_plans.sql
 go run ./cmd/chat --prompt "请调用 multiply 计算 17 乘以 23"
 go run ./cmd/chat --conversation 1 --prompt "刚才的乘积是多少？"
 ```
 
 第二条聊天命令中的 `1` 替换为首次运行写入 stderr 的会话 ID。stdout 输出最终回复。
 
-## 记忆与计划
+## 记忆
 
-单账号模式下，所有会话共享用户快照。聊天结束时同步提炼记忆。运行 `snapshot` 后，新会话才能读取更新。将原有 `preferences` 调度改为 `snapshot`。
+单账号模式下，所有会话共享[用户快照](docs/zh-CN/context/memory.md)。首次创建快照时从空树开始，不回填旧对话。聊天结束时同步提炼记忆。运行 `snapshot` 后，新会话才能读取更新。将原有 `preferences` 调度改为 `snapshot`。
 
-[Dreaming](docs/zh-CN/dreaming/dreaming.md) 每次处理一批后退出，可通过外部调度更频繁地运行短期作业。以下示例还为会话 `1` 写入一条七天后到期的[计划](docs/zh-CN/context/memory.md)。
+[Dreaming](docs/zh-CN/dreaming/dreaming.md) 每次处理一批后退出，可通过外部调度更频繁地运行短期作业。
 
 ```powershell
 go run ./cmd/dreaming --job short-term
 go run ./cmd/dreaming --job snapshot
-go run ./cmd/plan --conversation 1 --key review --text "整理待审资料" --expires "$( (Get-Date).AddDays(7).ToString('o') )"
 ```
-
-重复使用相同的会话和 `--key` 可更新计划。保留正文和到期时间，加上 `--status completed` 或 `--status cancelled` 可结束计划。
 
 ## 上下文配置
 

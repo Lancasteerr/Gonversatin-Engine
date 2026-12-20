@@ -10,7 +10,7 @@ Use Go 1.25+, PostgreSQL and a Qwen model with tool calling. From the project ro
 
 Process environment variables take precedence over the current directory’s `.env`, followed by built-in defaults. Set `$env:DATABASE_URL` separately for `psql` to point to the same database. Apply pending migrations in order.
 
-Stop older chat and background processes before upgrading. Migration 0006 permanently drops the old preference table and its data. The shared snapshot starts empty. Existing messages, summaries and plans stay intact. No history is imported.
+Stop older chat and background processes and disable calls to the old `plan` command before upgrading. Migration 0006 permanently drops the old preference table. **Migration 0007 permanently drops the conversation plan table and all its records** without exporting them or importing them into the shared snapshot. Messages, summaries, memories and published snapshots stay intact.
 
 ```powershell
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0001_init.sql
@@ -19,25 +19,23 @@ psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0003_preferences_and_p
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0004_history_pages.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0005_shared_memory.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0006_retire_preferences.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0007_retire_plans.sql
 go run ./cmd/chat --prompt "Use multiply to calculate 17 times 23"
 go run ./cmd/chat --conversation 1 --prompt "What was the product?"
 ```
 
 Replace `1` in the second chat command with the conversation ID printed to stderr by the first run. The final answer goes to stdout.
 
-## Memory and plans
+## Memory
 
-All conversations share one account snapshot. Chat captures memories with the final reply. Other conversations see the changes after the next successful `snapshot` job. Replace any scheduled `preferences` command with `snapshot`.
+All conversations share one [user snapshot](docs/en/context/memory.md). The initial snapshot starts empty, with no backfill from old conversations. Chat captures memories with the final reply. Other conversations see the changes after the next successful `snapshot` job. Replace any scheduled `preferences` command with `snapshot`.
 
-Each [Dreaming](docs/en/dreaming/dreaming.md) invocation processes one batch and exits. An external scheduler can run the short-term job more frequently. The last command adds a [plan](docs/en/context/memory.md) to conversation `1` that expires in seven days.
+Each [Dreaming](docs/en/dreaming/dreaming.md) invocation processes one batch and exits. An external scheduler can run the short-term job more frequently.
 
 ```powershell
 go run ./cmd/dreaming --job short-term
 go run ./cmd/dreaming --job snapshot
-go run ./cmd/plan --conversation 1 --key review --text "Organize materials for review" --expires "$( (Get-Date).AddDays(7).ToString('o') )"
 ```
-
-Reuse the same conversation and `--key` to update a plan. Keep the text and expiry arguments and add `--status completed` or `--status cancelled` to close it.
 
 ## Context settings
 

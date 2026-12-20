@@ -20,7 +20,7 @@
 
 - [工作上下文](context/working-context.md)
 - [上下文预算](context/context-budget.md)
-- [记忆与计划](context/memory.md)
+- [记忆](context/memory.md)
 
 ## 后台作业与存储
 

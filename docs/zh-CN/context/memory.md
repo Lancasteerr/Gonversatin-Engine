@@ -1,15 +1,14 @@
-# 记忆与计划
+# 记忆
 
 [文档目录](../README.md) · [English](../../en/context/memory.md)
 
-同一账号的所有会话使用同一份已发布快照。原文、短期概要和外部计划仍按会话隔离。快照始终带有配置时区的日期参照，即使关闭运行时时间尾注。模型结合日期和正文判断临时要求是否过期。
+同一账号的所有会话使用同一份已发布快照。原文和短期概要按会话隔离。快照始终带有配置时区的日期参照，即使关闭运行时时间尾注。模型结合日期和正文判断临时要求是否过期。
 
 | 信息 | 来源 | 用途 |
 | --- | --- | --- |
 | 近期原文 | 已完成 Run 的消息，含工具记录 | 保留调用参数、结果和回复细节 |
 | 短期概要 | 每个 Turn 的用户输入和最终回复 | 用较少空间保留较早的交互 |
 | 共享快照 | 由 DreamRun 根据新增记忆和旧快照局部更新 | 提供事实、偏好、经历、事项进展及关键原因 |
-| 有效计划 | 外部通过 `plan` 写入 | 提供仍在进行的事项和到期时间 |
 
 ## 短期窗口
 
@@ -17,8 +16,4 @@
 
 若某轮既未选入原文也没有概要，`chat` 每个 Run 最多尝试一次临时摘要，优先处理最近两个缺口，生成限时 5 秒。失败时沿用已读取的内容。成功写入的临时概要可跨轮复用，直到 [Dreaming](../dreaming/dreaming.md) 发布正式概要。
 
-## 计划的有效期
-
-同一会话内再次写入相同的 `--key` 会更新计划。每次组装只读取状态为 `active` 且尚未过期的计划。将状态改为 `completed` 或 `cancelled` 即可提前移出计划区块。
-
-源码 · [internal/shortterm/fallback.go](../../../internal/shortterm/fallback.go) · [cmd/plan/main.go](../../../cmd/plan/main.go)
+源码 · [internal/shortterm/fallback.go](../../../internal/shortterm/fallback.go) · [internal/workingcontext/snapshot.go](../../../internal/workingcontext/snapshot.go)

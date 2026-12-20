@@ -11,7 +11,6 @@ flowchart LR
     WC <--> DB[(PostgreSQL)]
     dreaming <--> DB
     dreaming --> Qwen
-    plan --> DB
 ```
 
 ## Inside a run
@@ -28,6 +27,6 @@ flowchart LR
 
 ## Between runs
 
-`cmd/dreaming` summarizes messages and updates the shared snapshot from new memories. `cmd/plan` maintains plans directly. Both commands run independently and share data with `chat` through PostgreSQL.
+`cmd/dreaming` summarizes messages and updates the shared snapshot from new memories. It runs independently and shares data with `chat` through PostgreSQL.
 
 Source · [cmd/chat/main.go](../../../cmd/chat/main.go) · [internal/workingcontext/context.go](../../../internal/workingcontext/context.go)

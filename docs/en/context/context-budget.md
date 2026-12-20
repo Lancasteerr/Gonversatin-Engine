@@ -7,7 +7,7 @@ The default window holds 32,768 tokens. Reserving 2,048 for output leaves **30,7
 ## Allocation order
 
 1. Count the system prompt, tool definitions, current run and optional time suffix. If these exceed the input limit, return `ErrBudgetExceeded`.
-2. Try recovery records as a group, then add whole snapshot nodes up to one third of the input budget. Active plans retain their 1,200 cap.
+2. Try recovery records as a group, then add whole snapshot nodes up to one third of the input budget.
 3. Cap history at the smaller of **50%** of the model window and remaining input space. Use up to **30%** of the window for complete runs, newest first. Stop at the first run that does not fit.
 4. Summaries receive **20%** plus unused raw space, subject to the history cap. Raw messages cannot borrow summary space. Select whole entries and skip [unfilled gaps](memory.md). Count the title, dates and line breaks.
 5. With the default window, 8,000 tokens of raw history leave up to 8,384 for summaries. If only 9,000 tokens remain for history, summaries get at most 1,000. During tool calls, evict oldest summaries first, then the oldest raw runs, using their stored summaries if space allows.

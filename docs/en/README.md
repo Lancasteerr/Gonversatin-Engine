@@ -20,7 +20,7 @@
 
 - [Working context](context/working-context.md)
 - [Context budget](context/context-budget.md)
-- [Memory and plans](context/memory.md)
+- [Memory](context/memory.md)
 
 ## Background jobs and storage
 

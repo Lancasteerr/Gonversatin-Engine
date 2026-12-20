@@ -15,7 +15,7 @@ go run ./cmd/dreaming --job snapshot
 
 ## Shared snapshot
 
-Suppose the user decides to skip a vector database because the first release has a small data set. Chat records the decision in `memories`. Once `snapshot` runs, a fresh conversation can see the decision, reason and scope. Raw history, summaries and plans stay local to each conversation.
+Suppose the user decides to skip a vector database because the first release has a small data set. Chat records the decision in `memories`. Once `snapshot` runs, a fresh conversation can see the decision, reason and scope. Raw history and summaries stay local to each conversation.
 
 1. Read a contiguous batch after the global cursor. The default is eight memories. Use `--batch` to change it. The snapshot job rejects a conversation ID and skips inference when no new memories exist.
 2. The model sees the date, the current tree and the new memories. It edits a working copy with `create_node`, `update_node` and `remove_node`. Omitted fields stay unchanged. Explicit `null` clears optional fields. Use `parent_id` to move nodes. Only leaves can be removed.

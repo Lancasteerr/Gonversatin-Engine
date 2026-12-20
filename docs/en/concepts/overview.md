@@ -10,6 +10,5 @@ For “Use multiply to calculate 17 × 23,” the model requests a tool call. Th
 | --- | --- | --- |
 | [chat](../runtime/agent-loop.md) | Calls Qwen, runs tools and saves messages | One active run per conversation. The only built-in tool is `multiply`. |
 | [dreaming](../dreaming/dreaming.md) | Summarizes conversations and maintains the shared user snapshot | Processes one batch per invocation. Recurring runs need an external scheduler. |
-| [plan](../context/memory.md) | Creates, updates or closes plans with expiry times | Plans provide context to the model. Scheduling and execution are external. |
 
-[Architecture](architecture.md) shows how the three commands share data.
+[Architecture](architecture.md) shows how the two commands share data.

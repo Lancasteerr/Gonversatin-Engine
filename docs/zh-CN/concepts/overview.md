@@ -10,6 +10,5 @@ Gonversatin Engine 是用 Go 编写的对话引擎。每次执行 `chat` 接收�
 | --- | --- | --- |
 | [chat](../runtime/agent-loop.md) | 调用 Qwen、执行工具、保存消息 | 同一会话一次运行一轮，内置工具只有 `multiply` |
 | [dreaming](../dreaming/dreaming.md) | 整理会话概要，维护跨会话用户快照 | 每次处理一批，周期执行依赖外部调度 |
-| [plan](../context/memory.md) | 写入、更新或结束有期限的计划 | 计划作为模型参考信息，执行时间和任务调度由外部管理 |
 
-[系统架构](architecture.md)介绍三个入口如何共享数据。
+[系统架构](architecture.md)介绍两个入口如何共享数据。
