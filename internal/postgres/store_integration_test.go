@@ -1,18 +1,13 @@
 package postgres
 
 import (
-	"context"
-	"crypto/rand"
 	"errors"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"gonversatin/internal/conversation"
+	"gonversatin/internal/testdb"
 	"gonversatin/internal/workingcontext"
 )
 
@@ -22,58 +17,14 @@ func integrationStore(t *testing.T) (*Store, *pgx.Conn) {
 	return migratedStore(t, "", "")
 }
 
-// 升级测试在指定迁移前写入旧版数据，其余测试从空库顺序执行全部迁移。
 func migratedStore(t *testing.T, before, seedSQL string) (*Store, *pgx.Conn) {
 	t.Helper()
-	dsn := os.Getenv("GONVERSATIN_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("需要设置 GONVERSATIN_TEST_DATABASE_URL 才运行 PostgreSQL 集成测试")
-	}
+	dsn, db := testdb.Open(t, before, seedSQL)
 	store, err := New(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	admin, err := store.connect(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := pgx.Identifier{"gonversatin_test_" + strings.ToLower(rand.Text())}.Sanitize()
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if _, err := admin.Exec(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-		closeConnection(ctx, admin)
-	})
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema+"; SET search_path TO "+schema); err != nil {
-		t.Fatal(err)
-	}
-	store.config.RuntimeParams["search_path"] = schema
-	paths, err := filepath.Glob("../../migrations/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(paths) == 0 {
-		t.Fatal("没有找到数据库迁移")
-	}
-	for _, path := range paths {
-		if filepath.Base(path) == before {
-			if _, err := admin.Exec(ctx, seedSQL); err != nil {
-				t.Fatalf("在 %s 前写入旧版数据: %v", before, err)
-			}
-		}
-		migration, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := admin.Exec(ctx, string(migration)); err != nil {
-			t.Fatalf("应用 %s: %v", path, err)
-		}
-	}
-	return store, admin
+	return store, db
 }
 
 func TestPostgresRunRecovery(t *testing.T) {
