@@ -48,5 +48,5 @@ func snapshotPrefix(tree snapshot.Tree, now time.Time, budget int) []conversatio
 		}
 	}
 	visit(tree, "")
-	return appendLines(nil, title, lines)
+	return contextBlock(title, lines)
 }

@@ -127,7 +127,7 @@ func (h *historySelection) messages() []conversation.Message {
 	for _, entry := range slices.Backward(h.summaries) {
 		lines = append(lines, summaryLine(entry))
 	}
-	result := appendLines(nil, summaryTitle, lines)
+	result := contextBlock(summaryTitle, lines)
 	for _, run := range slices.Backward(h.raw) {
 		result = append(result, run.messages...)
 	}

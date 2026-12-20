@@ -58,9 +58,6 @@ func (*testJournal) MissingTurns(context.Context, int64, int64, int) ([]conversa
 }
 func (*testJournal) SaveProvisional(context.Context, []shortterm.Entry) error { return nil }
 func (*testJournal) Snapshot(context.Context) (snapshot.Tree, error)          { return nil, nil }
-func (*testJournal) ActivePlans(context.Context, time.Time, int) ([]conversation.Plan, error) {
-	return nil, nil
-}
 
 func (j *testJournal) Finish(ctx context.Context, m conversation.Message, seq int64, memories []string) (int64, error) {
 	if seq != 1 {

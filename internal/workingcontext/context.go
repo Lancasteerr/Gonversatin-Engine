@@ -17,7 +17,6 @@ type Journal interface {
 	gapStore
 	InterruptedRun(context.Context) ([]conversation.Message, error)
 	Snapshot(context.Context) (snapshot.Tree, error)
-	ActivePlans(context.Context, time.Time, int) ([]conversation.Plan, error)
 	Append(context.Context, conversation.Message) (int64, error)
 	Finish(context.Context, conversation.Message, int64, []string) (int64, error)
 }

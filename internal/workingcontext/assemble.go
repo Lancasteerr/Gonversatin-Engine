@@ -34,15 +34,12 @@ func (w *WorkingContext) Prepare(ctx context.Context, tools []conversation.ToolD
 	if !takeMessages(recovery, &remaining) {
 		recovery = nil
 	}
-	memory, err := w.memoryPrefix(ctx, now, remaining)
+	prefix, err := w.loadSnapshotPrefix(ctx, now, remaining)
 	if err != nil {
 		return conversation.ModelRequest{}, err
 	}
-	var prefix []conversation.Message
-	for _, m := range memory {
-		if takeMessages([]conversation.Message{m}, &remaining) {
-			prefix = append(prefix, m)
-		}
+	if !takeMessages(prefix, &remaining) {
+		prefix = nil
 	}
 	total, raw := b.historyLimits(remaining)
 	if w.selected == nil {
@@ -82,24 +79,10 @@ func takeMessages(messages []conversation.Message, remaining *int) bool {
 	return true
 }
 
-func fitLines(title string, lines []string, budget int) []string {
-	used := conversation.Message{Text: title}.EstimatedTokens()
-	for i, line := range lines {
-		used += len(line) + 1
-		if used > budget {
-			return lines[:i]
-		}
-	}
-	return lines
-}
-
-func appendContext(prefix []conversation.Message, title string, lines []string, budget int) []conversation.Message {
-	return appendLines(prefix, title, fitLines(title, lines, budget))
-}
-
-func appendLines(prefix []conversation.Message, title string, lines []string) []conversation.Message {
+// 快照与概要各自占一条用户消息，没有正文时省略整个区块。
+func contextBlock(title string, lines []string) []conversation.Message {
 	if len(lines) == 0 {
-		return prefix
+		return nil
 	}
-	return append(prefix, conversation.Message{Kind: conversation.User, Text: title + "\n" + strings.Join(lines, "\n")})
+	return []conversation.Message{{Kind: conversation.User, Text: title + "\n" + strings.Join(lines, "\n")}}
 }
