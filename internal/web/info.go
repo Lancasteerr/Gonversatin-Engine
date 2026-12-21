@@ -12,13 +12,17 @@ func health(w http.ResponseWriter, _ *http.Request) {
 }
 
 // 仅构造可公开的配置和工具描述，不序列化完整运行时对象。
-func registerInfo(mux *http.ServeMux, app *chat.App) {
+func settingsHandler(app *chat.App) http.HandlerFunc {
 	settings := struct {
 		Model      string `json:"model"`
 		Timezone   string `json:"timezone"`
 		InputBytes int    `json:"input_bytes"`
 	}{app.ModelName, app.Agent.Context.SnapshotLocation.String(), app.Agent.Limits.InputBytes}
-	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, _ *http.Request) { respond(w, http.StatusOK, settings) })
+	return func(w http.ResponseWriter, _ *http.Request) { respond(w, http.StatusOK, settings) }
+}
+
+// 工具列表只包含对外公开的名称和描述。
+func toolsHandler(app *chat.App) http.HandlerFunc {
 	type tool struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
@@ -27,5 +31,5 @@ func registerInfo(mux *http.ServeMux, app *chat.App) {
 	for _, d := range app.Agent.Tools.Definitions() {
 		list = append(list, tool{d.Name, d.Description})
 	}
-	mux.HandleFunc("GET /api/tools", func(w http.ResponseWriter, _ *http.Request) { respond(w, http.StatusOK, list) })
+	return func(w http.ResponseWriter, _ *http.Request) { respond(w, http.StatusOK, list) }
 }

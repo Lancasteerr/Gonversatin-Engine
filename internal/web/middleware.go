@@ -3,6 +3,8 @@ package web
 import (
 	"net"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 // protect 在进入路由前设置响应头并检查本机访问和跨源请求。
@@ -22,4 +24,38 @@ func protect(next http.Handler) http.Handler {
 		}
 		protected.ServeHTTP(w, r)
 	})
+}
+
+// normalizePath 保持标准库的路径规范化顺序，先检查原始路径，再按段解码。
+func normalizePath(next http.Handler) http.Handler {
+	// 仅借用当前 Go 版本的重定向处理，不在此注册业务路由。
+	var redirects http.ServeMux
+	keepSlash := strings.NewReplacer("%2F", "%252F", "%2f", "%252f")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		escaped := r.URL.EscapedPath()
+		if r.RequestURI == "*" || (r.Method != http.MethodConnect && needsRedirect(escaped)) {
+			redirects.ServeHTTP(w, r)
+			return
+		}
+		// Gin 按解码后的斜杠分段，保留段内的 %2F 可避免它变成路径分隔符。
+		if r.URL.RawPath != "" && strings.Count(escaped, "/") != strings.Count(r.URL.Path, "/") {
+			r = r.Clone(r.Context())
+			r.URL.Path, _ = url.PathUnescape(keepSlash.Replace(escaped))
+			r.URL.RawPath = ""
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// 单个尾斜杠保留给路由判断，只有重复斜杠和独立的点段需要清理。
+func needsRedirect(path string) bool {
+	if strings.Contains(path, "//") {
+		return true
+	}
+	for segment := range strings.SplitSeq(path, "/") {
+		if segment == "." || segment == ".." {
+			return true
+		}
+	}
+	return false
 }
