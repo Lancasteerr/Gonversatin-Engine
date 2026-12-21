@@ -6,7 +6,7 @@ export type Theme = 'Light' | 'Dark' | 'System'
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('appearance')
-    return saved === 'Light' || saved === 'Dark' ? saved : 'System'
+    return saved === 'Dark' || saved === 'System' ? saved : 'Light'
   })
   useLayoutEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')

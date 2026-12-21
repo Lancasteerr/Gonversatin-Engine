@@ -30,6 +30,7 @@
   --measure: 768px;
   --gutter: 24px;
   color-scheme: light;
+  text-rendering: geometricPrecision;
   font:
     14px/1.5 Inter,
     'Noto Sans SC',

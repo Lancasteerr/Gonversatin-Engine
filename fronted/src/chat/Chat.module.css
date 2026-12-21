@@ -24,7 +24,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  transform: translateY(-6.5dvh);
+  transform: translateY(calc(-5.5dvh - 2px));
 }
 .welcome form {
   width: 100%;
@@ -81,7 +81,7 @@
   max-width: 75%;
   white-space: pre-wrap;
   margin: 0 0 27px auto;
-  padding: 11px 19px;
+  padding: 11px 23.5px;
   background: var(--bubble);
   border-radius: 18px;
 }
@@ -94,6 +94,9 @@
   display: flex;
   gap: 10px;
   align-items: flex-start;
+}
+.reply > span {
+  margin-top: 1px;
 }
 .reply > div {
   flex: 1;
@@ -117,6 +120,12 @@
   }
 }
 @media (max-width: 767px) {
+  .turn time {
+    margin-bottom: 20px;
+  }
+  .user {
+    margin: 0 4px 31px auto;
+  }
   .reply > span {
     width: 24px !important;
     height: 24px !important;

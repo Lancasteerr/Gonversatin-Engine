@@ -13,7 +13,7 @@ export function useReading(store: Conversations, id: string) {
   const view = useRef<HTMLDivElement>(null)
   const [jump, showJump] = useState(false)
   const session = store.get(id)
-  const sent = useRef(false)
+  const sent = useRef(!!positions.get(id) && !!session.waiting)
 
   function remember() {
     const el = view.current!
@@ -56,6 +56,15 @@ export function useReading(store: Conversations, id: string) {
     remember()
     earlier()
   }, [id, session, store])
+  // 调整侧栏或输入框高度时，仍在底部的用户继续看最新一条。
+  useLayoutEffect(() => {
+    const el = view.current!
+    const observer = new ResizeObserver(() => {
+      if (positions.get(id)?.bottom) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [id])
   return {
     view,
     jump,

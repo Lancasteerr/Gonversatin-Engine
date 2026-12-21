@@ -136,7 +136,7 @@ export class Conversations {
       this.ids.set(key, id)
       this.sessions.delete(key)
     }
-    // 确认提交后清草稿，明确拒绝时恢复输入。断线时不能自动再次提交。
+    // 只清除本次提交的文本。失败时留给用户手动处理，断线不能自动重发。
     if (draft(key) === text) saveDraft(key, '')
     if (error && !draft(id)) saveDraft(id, text)
     this.activity++

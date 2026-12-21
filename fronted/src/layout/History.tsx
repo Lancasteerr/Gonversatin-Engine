@@ -18,25 +18,24 @@ function useHistoryList(activity: number) {
   const [next, setNext] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [request, change] = useState<{ cursor?: string }>({})
+  const [request, change] = useState<{ cursor?: string; activity: number }>({ activity })
   const end = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    change({})
-  }, [activity])
+  // 活动变化时游标失效；重新读取首页，不额外发起一次初始化请求。
+  const cursor = request.activity === activity ? request.cursor : undefined
   useEffect(() => {
     let current = true
     setBusy(true)
     setFailed(false)
     api
-      .conversations(request.cursor)
+      .conversations(cursor)
       .then(
         (page) => {
           if (!current) return
           setNext(page.next_cursor)
           // 最近活动会让记录前移。刷新时回到第一页，续页按 ID 去重。
           setRows((old) =>
-            request.cursor
+            cursor
               ? [...new Map([...old, ...page.items].map((row) => [row.id, row])).values()]
               : page.items,
           )
@@ -51,18 +50,18 @@ function useHistoryList(activity: number) {
     return () => {
       current = false
     }
-  }, [request])
+  }, [request, activity, cursor])
   useEffect(() => {
     if (!end.current || busy || failed || !next) return
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) change({ cursor: next })
+        if (entry.isIntersecting) change({ cursor: next, activity })
       },
       { root: end.current.parentElement, rootMargin: '0px 0px 80px' },
     )
     observer.observe(end.current)
     return () => observer.disconnect()
-  }, [busy, failed, next])
+  }, [busy, failed, next, activity])
   return { rows, end, busy, failed, retry: () => change({ ...request }) }
 }
 

@@ -47,7 +47,9 @@
 }
 .snapshot {
   display: flex;
-  gap: 20px;
+  gap: 18px;
+  padding-block: 21px;
+  color: light-dark(#585655, var(--ink));
   overflow: auto;
   font-size: 14px;
 }
@@ -109,7 +111,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: clamp(12px, 4vw, 54px);
-  padding-bottom: 42px;
+  padding-bottom: 50px;
   border-bottom: 1px solid var(--line);
 }
 .themes label {
@@ -117,11 +119,20 @@
   cursor: pointer;
 }
 .themes input {
-  accent-color: var(--link);
+  appearance: none;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  cursor: pointer;
   float: right;
   width: 16px;
   height: 16px;
   margin: 2px 6px 0;
+}
+.themes input:checked {
+  border: 5px solid var(--link);
+}
+.themes + h2 {
+  margin-top: 32px;
 }
 .sample {
   display: block;

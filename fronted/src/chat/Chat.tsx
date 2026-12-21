@@ -21,7 +21,8 @@ export function Chat({ store, limit }: { store: Conversations; limit: number }) 
   const session = store.get(key)
   const blank = key === 'new'
   useEffect(() => {
-    if (id && !store.get(id).loaded) void store.load(id)
+    // 再次进入时更新一次历史，保留已有消息和阅读锚点。等待中由发送逻辑负责同步。
+    if (id && !store.get(id).error && !store.get(id).local) void store.load(id)
   }, [store, id])
   if (resolved) return <Navigate to={'/chat/' + resolved} replace />
   if (id && !isSaved(id)) return <Navigate to="/" replace />

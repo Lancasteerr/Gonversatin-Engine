@@ -11,7 +11,7 @@ const titles: Record<string, string> = {
 
 export function Shell({ history, children }: { history?: ReactNode; children: ReactNode }) {
   const { pathname, key } = useLocation()
-  const title = titles[pathname] ?? 'Violet'
+  const title = titles[pathname.toLowerCase().replace(/\/$/, '')] ?? 'Violet'
   const [open, toggle] = useState(() => innerWidth >= 1024)
   // 仅跨越布局断点时重置，普通缩放不覆盖用户操作。
   useEffect(() => {
