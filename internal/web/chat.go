@@ -8,12 +8,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"gonversatin/internal/postgres"
 	"gonversatin/internal/runtime"
 )
 
@@ -89,29 +87,4 @@ func readPrompt(w http.ResponseWriter, r *http.Request, limits runtime.Limits) (
 		}
 	}
 	return id, req.Text, true
-}
-
-// 采用唯一的十进制表示，拒绝符号、前导零和溢出。
-func positiveID(value string) (int64, bool) {
-	n, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || n <= 0 || strconv.FormatInt(n, 10) != value {
-		return 0, false
-	}
-	return n, true
-}
-
-// 调用失败时可能已提交部分消息，客户端可按已解析出的会话 ID 查询历史。
-func operationError(w http.ResponseWriter, err error, id int64) {
-	switch {
-	case errors.Is(err, postgres.ErrConversationBusy):
-		fail(w, 409, "会话正在执行", id)
-	case errors.Is(err, postgres.ErrConversationMissing):
-		fail(w, 404, "会话不存在", id)
-	case errors.Is(err, context.DeadlineExceeded):
-		fail(w, 504, "处理超时", id)
-	case errors.Is(err, context.Canceled):
-		fail(w, 503, "处理已中断", id)
-	default:
-		fail(w, 500, "处理请求失败", id)
-	}
 }
