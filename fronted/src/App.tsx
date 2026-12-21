@@ -1,15 +1,25 @@
+import { useState, useSyncExternalStore } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Shell } from './layout/Shell'
 import { useTheme } from './theme'
+import { useResource } from './useResource'
+import { api } from './api'
+import { Chat } from './chat/Chat'
+import { Conversations } from './chat/session'
 
-// 路由只替换主内容，侧栏和主题在会话切换时保持挂载。
+// 会话状态位于路由之上，切换页面不会取消其他会话的请求。
 export function App() {
   useTheme()
+  const settings = useResource(api.settings)
+  const [store] = useState(() => new Conversations())
+  useSyncExternalStore(store.subscribe, store.snapshot)
+  const chat = <Chat store={store} limit={settings.data?.input_bytes ?? 4096} />
   return (
     <BrowserRouter>
       <Shell>
         <Routes>
-          <Route path="/" element={null} />
+          <Route path="/" element={chat} />
+          <Route path="/chat/:id" element={chat} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Shell>

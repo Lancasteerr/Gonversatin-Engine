@@ -1,0 +1,86 @@
+import { Flower } from '../Icon'
+import { type Turn } from '../api'
+import { Conversations, isSaved } from './session'
+import s from './Chat.module.css'
+
+const timestamp = (date: string) => {
+  const d = new Date(date)
+  return (
+    d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) +
+    ' · ' +
+    d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  )
+}
+
+// 历史中没有最终回复时不能推断仍在执行，只有本地请求显示等待状态。
+function Exchange({
+  turn,
+  waiting,
+  refresh,
+}: {
+  turn: Turn
+  waiting: boolean
+  refresh: () => void
+}) {
+  return (
+    <article className={s.turn} data-seq={turn.seq}>
+      <time dateTime={turn.created_at}>{timestamp(turn.created_at)}</time>
+      <div className={s.user}>{turn.user}</div>
+      {turn.reply === null ? (
+        <div className="notice">
+          {waiting ? (
+            <>
+              <Flower size={20} />
+              Thinking…
+            </>
+          ) : (
+            <>
+              No reply yet.<button onClick={refresh}>Refresh</button>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className={s.reply}>
+          <Flower size={32} />
+          <div>
+            <strong>Violet</strong>
+            <p>{turn.reply}</p>
+          </div>
+        </div>
+      )}
+    </article>
+  )
+}
+
+export function Transcript({ store, id }: { store: Conversations; id: string }) {
+  const session = store.get(id)
+  const { turns, local, error, loadError, loading, waiting } = session
+  const refresh = () => void store.load(id)
+  const unknown = !isSaved(id) && !waiting && !error
+  return (
+    <div className={s.scroll}>
+      <div className={s.reading}>
+        {loading && !turns.length && !local && <p className="notice">Loading messages…</p>}
+        {turns.map((t) => (
+          <Exchange key={t.seq} turn={t} waiting={false} refresh={refresh} />
+        ))}
+        {local && <Exchange turn={local} waiting={!!waiting} refresh={refresh} />}
+        {(error || loadError || unknown) && (
+          <div className="notice" role="status">
+            {loadError || error}
+            {isSaved(id) ? (
+              <button disabled={loading} onClick={refresh}>
+                Refresh
+              </button>
+            ) : (
+              <>
+                Check recent chats to find your message.
+                <button onClick={() => store.refreshList()}>Refresh</button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

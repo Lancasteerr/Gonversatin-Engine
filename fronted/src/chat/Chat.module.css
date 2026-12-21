@@ -1,0 +1,116 @@
+/* 标题固定，正文与输入框共享同一宽度。 */
+.chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+.chat footer {
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 11px 0 17px;
+  line-height: 21px;
+}
+.dock,
+.reading,
+.welcome {
+  width: min(var(--measure), 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+.welcome {
+  margin-block: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateY(-6.5dvh);
+}
+.welcome form {
+  width: 100%;
+}
+.welcome h1 {
+  font-size: 36px;
+  letter-spacing: -1.05px;
+  line-height: 52px;
+  font-weight: 500;
+  margin: 18px 0 30px;
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+.reading {
+  padding: 20px 0 32px;
+}
+.turn {
+  font-size: 16px;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+.turn + .turn {
+  margin-top: 38px;
+}
+.turn time {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 24px;
+  margin-bottom: 28px;
+}
+.user {
+  width: fit-content;
+  max-width: 75%;
+  white-space: pre-wrap;
+  margin: 0 0 27px auto;
+  padding: 11px 19px;
+  background: var(--bubble);
+  border-radius: 18px;
+}
+.reply {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.reply > div {
+  flex: 1;
+  min-width: 0;
+}
+.reply > div > strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 24px;
+  margin-bottom: 8px;
+}
+@media (max-height: 600px) {
+  .welcome {
+    transform: none;
+    overflow: auto;
+  }
+  .welcome h1 {
+    margin-block: 6px;
+    font-size: 26px;
+  }
+}
+@media (max-width: 767px) {
+  .reply > span {
+    width: 24px !important;
+    height: 24px !important;
+  }
+  .reply {
+    margin-inline: 5px;
+  }
+  .user {
+    max-width: 90%;
+  }
+  .welcome h1 {
+    font-size: 30px;
+  }
+  .chat footer {
+    font-size: 12px;
+  }
+}
