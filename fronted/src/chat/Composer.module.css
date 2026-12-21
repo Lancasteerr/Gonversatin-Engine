@@ -1,0 +1,59 @@
+/* 文本区域按内容自适应，过长时只滚动输入框内部。 */
+.composer {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px 13px 13px 17px;
+  min-height: 108px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.composer:focus-within {
+  border-color: var(--accent);
+}
+.composer[data-invalid='true'] {
+  border-color: var(--error);
+}
+.composer textarea {
+  width: 100%;
+  font-size: 16px;
+  line-height: 24px;
+  min-height: 26px;
+  max-height: min(25dvh, 216px);
+  resize: none;
+  outline: none;
+  display: block;
+}
+.composer textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--link);
+  font-size: 13px;
+}
+.composer[data-invalid='true'] .controls {
+  color: var(--error);
+}
+.controls button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  background: var(--key);
+  color: var(--surface);
+  border-radius: 50%;
+}
+.controls button:disabled {
+  background: var(--off);
+}
+.controls button:enabled:hover {
+  opacity: 0.86;
+}
