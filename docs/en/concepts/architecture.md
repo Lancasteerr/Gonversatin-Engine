@@ -5,6 +5,8 @@
 ```mermaid
 flowchart LR
     chat --> Runtime
+    web --> Runtime
+    web --> dreaming
     Runtime --> Qwen
     Runtime --> Registry
     Runtime --> WC[Working Context]
@@ -27,6 +29,6 @@ flowchart LR
 
 ## Between runs
 
-`cmd/dreaming` summarizes messages and updates the shared snapshot from new memories. It runs independently and shares data with `chat` through PostgreSQL.
+Dreaming summarizes messages and updates the shared snapshot from new memories. Web starts both jobs and shares its Qwen client and PostgreSQL store with them. The standalone `cmd/dreaming` command can run continuously or process one batch. PostgreSQL locks and cursors coordinate the jobs across processes.
 
 Source · [cmd/chat/main.go](../../../cmd/chat/main.go) · [internal/workingcontext/context.go](../../../internal/workingcontext/context.go)

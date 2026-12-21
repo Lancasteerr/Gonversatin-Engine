@@ -5,6 +5,8 @@
 ```mermaid
 flowchart LR
     chat --> Runtime
+    web --> Runtime
+    web --> dreaming
     Runtime --> Qwen
     Runtime --> Registry
     Runtime --> WC[Working Context]
@@ -27,6 +29,6 @@ flowchart LR
 
 ## 跨轮次的数据
 
-`cmd/dreaming` 从原始消息生成概要，从新增记忆更新共享用户快照。它独立运行，通过 PostgreSQL 与 `chat` 共享数据。
+Dreaming 从原始消息生成概要，从新增记忆更新共享用户快照。`cmd/web` 启动两个作业，与前台共享 Qwen 客户端和 PostgreSQL Store。`cmd/dreaming` 可以独立常驻或只运行一批，通过同一数据库的作业锁和游标协调进度。
 
 源码 · [cmd/chat/main.go](../../../cmd/chat/main.go) · [internal/workingcontext/context.go](../../../internal/workingcontext/context.go)

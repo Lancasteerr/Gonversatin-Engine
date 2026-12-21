@@ -36,7 +36,9 @@ go run ./cmd/chat --conversation 1 --prompt "刚才的乘积是多少？"
 
 单账号模式下，所有会话共享[用户快照](docs/zh-CN/context/memory.md)。首次创建快照时从空树开始，不回填旧对话。聊天结束时同步提炼记忆。运行 `snapshot` 后，新会话才能读取更新。将原有 `preferences` 调度改为 `snapshot`。
 
-[Dreaming](docs/zh-CN/dreaming/dreaming.md) 每次处理一批后退出，可通过外部调度更频繁地运行短期作业。
+运行 `go run ./cmd/web` 时，[Dreaming](docs/zh-CN/dreaming/dreaming.md) 自动启动。它立即检查一次，之后默认每轮结束 30 秒再检查短期概要，2 分钟再检查新增记忆。没有待处理数据时不调用模型。普通 `cmd/chat` 不启动后台服务。
+
+只使用 CLI 时，可另开终端运行 `go run ./cmd/dreaming --once=false --job all`。手动处理一批后退出仍使用以下命令。
 
 ```powershell
 go run ./cmd/dreaming --job short-term

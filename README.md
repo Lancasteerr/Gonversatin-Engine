@@ -30,7 +30,9 @@ Replace `1` in the second chat command with the conversation ID printed to stder
 
 All conversations share one [user snapshot](docs/en/context/memory.md). The initial snapshot starts empty, with no backfill from old conversations. Chat captures memories with the final reply. Other conversations see the changes after the next successful `snapshot` job. Replace any scheduled `preferences` command with `snapshot`.
 
-Each [Dreaming](docs/en/dreaming/dreaming.md) invocation processes one batch and exits. An external scheduler can run the short-term job more frequently.
+`go run ./cmd/web` starts [Dreaming](docs/en/dreaming/dreaming.md) automatically. It checks both jobs immediately. After each batch, the summary job waits 30 seconds and the snapshot job waits two minutes by default. Idle checks make no model calls.
+
+The chat CLI does not start background jobs. To run both continuously without Web, use `go run ./cmd/dreaming --once=false --job all` in another terminal. The following commands still process one batch and exit.
 
 ```powershell
 go run ./cmd/dreaming --job short-term

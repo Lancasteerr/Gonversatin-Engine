@@ -2,12 +2,33 @@
 
 [文档目录](../README.md) · [English](../../en/dreaming/dreaming.md)
 
-短期概要按会话处理完整交互。共享快照只消费聊天时采集的新记忆。两个作业均由外部调度，每次处理一批。
+运行 `go run ./cmd/web`，端口绑定成功后自动启动两个作业。短期概要按会话处理完整交互，共享快照只消费聊天时采集的新记忆。前后台共用一个 Qwen 客户端。已有积压可能在启动后立即产生模型调用，空闲检查只查询数据库。
+
+## 独立运行
+
+以下命令任选一条。常驻模式按 Ctrl+C 退出。省略 `--once` 时只执行一批，省略 `--job` 时选择短期概要。
 
 ```powershell
+# 独立常驻，可同时运行两项或只运行其中一项
+go run ./cmd/dreaming --once=false --job all
+go run ./cmd/dreaming --once=false --job short-term
+go run ./cmd/dreaming --once=false --job snapshot
+
+# 单次执行
 go run ./cmd/dreaming --job short-term
 go run ./cmd/dreaming --job snapshot
 ```
+
+## 调度与退出
+
+| 环境变量 | 默认值 | 检查范围 |
+| --- | --- | --- |
+| `DREAMING_SHORT_TERM_INTERVAL` | `30s` | 每轮最多 32 个会话，每个会话最多 8 轮交互 |
+| `DREAMING_SNAPSHOT_INTERVAL` | `2m` | 每轮最多 8 条新增记忆 |
+
+常驻任务立即检查一次，每轮结束后独立计时。间隔必须为正数并带单位。每次失败后等待时间翻倍，最长 5 分钟，原间隔超过 5 分钟时保持原值。成功后恢复正常间隔。一个任务失败不影响另一个任务或聊天服务。单次运行忽略轮询配置。
+
+Web 和独立命令通过 PostgreSQL 咨询锁协调。短期概要按会话加锁，快照使用全局锁。整理期间各占用一条专用持锁连接，聊天使用独立的锁。遇到正在整理的任务时，常驻模式跳过，单次命令报告占用。退出会取消在途推理，重启后从已发布的游标继续。
 
 ## 短期概要
 
@@ -26,4 +47,4 @@ go run ./cmd/dreaming --job snapshot
 
 快照作业每批最多 12 次推理、90 秒。存储 JSON 的字节上限为输入预算的三分之一。首轮为后续变更和工具回执预留五分之一。首条记忆无法放入时会报错，需增大窗口或调整输出预留。工具参数非法、超限或中断均不发布。短期作业可用 `--conversation` 或 `--limit` 限制处理范围。
 
-源码 · [cmd/dreaming/main.go](../../../cmd/dreaming/main.go) · [internal/dreaming/short_term.go](../../../internal/dreaming/short_term.go) · [internal/dreaming/run.go](../../../internal/dreaming/run.go)
+源码 · [Web 入口](../../../cmd/web/main.go) · [独立命令](../../../cmd/dreaming/main.go) · [调度循环](../../../internal/dreaming/service.go) · [单批执行](../../../internal/dreaming/jobs.go)
