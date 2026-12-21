@@ -1,5 +1,9 @@
 // 保留十进制字符串，避免浏览器对 PostgreSQL bigint 做有损转换。
-export interface Summary { id: string; title: string; updated_at: string }
+export interface Summary {
+  id: string
+  title: string
+  updated_at: string
+}
 export interface ToolResult {
   name: string
   status: 'succeeded' | 'failed' | 'unconfirmed'
@@ -11,13 +15,29 @@ export interface Turn {
   reply: string | null
   tools?: ToolResult[]
 }
-export interface Settings { model: string; timezone: string; input_bytes: number }
-interface Page<T> { items: T[]; next_cursor?: string }
-interface ChatReply { conversation_id: string; reply: string }
-interface Tool { name: string; description: string }
+export interface Settings {
+  model: string
+  timezone: string
+  input_bytes: number
+}
+interface Page<T> {
+  items: T[]
+  next_cursor?: string
+}
+interface ChatReply {
+  conversation_id: string
+  reply: string
+}
+interface Tool {
+  name: string
+  description: string
+}
 
 export class WebError extends Error {
-  constructor(readonly status: number, readonly conversationId?: string) {
+  constructor(
+    readonly status: number,
+    readonly conversationId?: string,
+  ) {
     super('HTTP ' + status)
   }
 }
@@ -38,17 +58,17 @@ function page(path: string, cursor?: string) {
 
 // 只读请求可取消，POST 只由发送动作触发，不自动重试。
 export const api = {
-  health: (signal?: AbortSignal) => request<{status:string}>('/health', {signal}),
+  health: (signal?: AbortSignal) => request<{ status: string }>('/health', { signal }),
   settings: () => request<Settings>('/api/settings'),
   tools: () => request<Tool[]>('/api/tools'),
   memory: () => request<unknown[]>('/api/memory/snapshot'),
-  conversations: (cursor?:string) =>
-    request<Page<Summary>>(page('/api/conversations',cursor)),
-  history: (id:string, cursor?:string) =>
-    request<Page<Turn>>(page('/api/conversations/'+encodeURIComponent(id)+'/messages',cursor)),
-  send: (text:string, id?:string) => request<ChatReply>('/api/chat',{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({text,conversation_id:id}),
-  }),
+  conversations: (cursor?: string) => request<Page<Summary>>(page('/api/conversations', cursor)),
+  history: (id: string, cursor?: string) =>
+    request<Page<Turn>>(page('/api/conversations/' + encodeURIComponent(id) + '/messages', cursor)),
+  send: (text: string, id?: string) =>
+    request<ChatReply>('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, conversation_id: id }),
+    }),
 }
