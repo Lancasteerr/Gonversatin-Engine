@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"gonversatin/internal/postgres"
 )
 
@@ -18,27 +20,27 @@ type turn struct {
 }
 
 // 消息接口只暴露页面需要的字段。读取时倒序定位，输出时恢复自然阅读顺序。
-func messagesHandler(read func(context.Context, int64, int64, int) ([]postgres.TranscriptTurn, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := positiveID(r.PathValue("id"))
+func messagesHandler(read func(context.Context, int64, int64, int) ([]postgres.TranscriptTurn, error)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, ok := positiveID(c.Param("id"))
 		if !ok {
-			fail(w, 400, "无效的会话 ID", 0)
+			fail(c.Writer, 400, "无效的会话 ID", 0)
 			return
 		}
-		limit, cursor, ok := pageParams(r)
+		limit, cursor, ok := pageParams(c.Request)
 		var before int64
 		if cursor != "" {
 			before, _ = positiveID(cursor)
 		}
 		if !ok || (cursor != "" && before == 0) {
-			fail(w, 400, "无效的分页参数", 0)
+			fail(c.Writer, 400, "无效的分页参数", 0)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 		rows, err := read(ctx, id, before, limit+1)
 		if err != nil {
-			operationError(w, err, 0)
+			operationError(c.Writer, err, 0)
 			return
 		}
 		out := page[turn]{Items: make([]turn, 0, limit)}
@@ -53,6 +55,6 @@ func messagesHandler(read func(context.Context, int64, int64, int) ([]postgres.T
 				Tools: toolStatuses(v.ToolEvents),
 			})
 		}
-		respond(w, http.StatusOK, out)
+		respond(c.Writer, http.StatusOK, out)
 	}
 }

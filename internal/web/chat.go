@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/gin-gonic/gin"
+
 	"gonversatin/internal/runtime"
 )
 
@@ -29,25 +31,25 @@ type chatReply struct {
 // 先确认请求和会话，再将推理交给服务生命周期。客户端断开不影响已开始的本轮。
 func chatHandler(service context.Context, limits runtime.Limits,
 	resolve func(context.Context, int64) (int64, error),
-	run func(context.Context, int64, string) (string, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id, prompt, ok := readPrompt(w, r, limits)
+	run func(context.Context, int64, string) (string, error)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, prompt, ok := readPrompt(c.Writer, c.Request, limits)
 		if !ok {
 			return
 		}
-		lookup, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		lookup, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		id, err := resolve(lookup, id)
 		cancel()
 		if err != nil {
-			operationError(w, err, 0)
+			operationError(c.Writer, err, 0)
 			return
 		}
 		reply, err := run(service, id, prompt)
 		if err != nil {
-			operationError(w, err, id)
+			operationError(c.Writer, err, id)
 			return
 		}
-		respond(w, http.StatusOK, chatReply{id, reply})
+		respond(c.Writer, http.StatusOK, chatReply{id, reply})
 	}
 }
 
@@ -58,7 +60,12 @@ func readPrompt(w http.ResponseWriter, r *http.Request, limits runtime.Limits) (
 		fail(w, 415, "请使用 application/json", 0)
 		return 0, "", false
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32<<10))
+	// MaxBytesReader 需要直接通知底层 HTTP 服务关闭超限连接，响应仍由 Gin 写出。
+	limitWriter := w
+	if wrapped, ok := w.(interface{ Unwrap() http.ResponseWriter }); ok {
+		limitWriter = wrapped.Unwrap()
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(limitWriter, r.Body, 32<<10))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		fail(w, 413, "请求体过大", 0)

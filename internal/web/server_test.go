@@ -6,10 +6,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"gonversatin/internal/chat"
 	"gonversatin/internal/runtime"
 	"gonversatin/internal/tools"
 )
+
+// 单独验证处理器时直接注入请求，保留测试构造的上下文和请求体。
+func runHandler(h gin.HandlerFunc, r *http.Request) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = r
+	h(c)
+	return w
+}
 
 // 不连接数据库和模型。涉及存储的请求应在参数校验阶段返回。
 func testServer(t *testing.T) http.Handler {
@@ -33,6 +44,7 @@ func TestHTTPContract(t *testing.T) {
 	}{
 		{"GET", "/%68ealth", 200, "", "{\"status\":\"ok\"}\n"},
 		{"GET", "/health/", 404, "", "404 page not found\n"},
+		{"POST", "/api/chat/", 404, "", "404 page not found\n"},
 		{"GET", "/api%2Fsettings", 404, "", "404 page not found\n"},
 		{"POST", "/health", 405, "GET, HEAD", "Method Not Allowed\n"},
 		{"GET", "/api/chat", 405, "POST", "Method Not Allowed\n"},
@@ -43,6 +55,7 @@ func TestHTTPContract(t *testing.T) {
 		{"GET", "/api/conversations/%35/messages?limit=1&limit=2", 400, "", badPage},
 		{"GET", "/api/conversations/05/messages", 400, "", badID},
 		{"GET", "/api/conversations/5%2F6/messages", 400, "", badID},
+		{"GET", "/api/conversations/5%2f6/messages", 400, "", badID},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			w := httptest.NewRecorder()
@@ -74,7 +87,7 @@ func TestHead(t *testing.T) {
 // 不同 Go 版本的规范化重定向可能不同，以同一版本的标准库为准。
 func TestPathRedirect(t *testing.T) {
 	h := testServer(t)
-	for _, path := range []string{"/api//settings?x=1", "/api/../health", "/api/./chat", "/api//%74ools"} {
+	for _, path := range []string{"", "/api//settings?x=1", "/api/../health", "/api/./chat", "/api//%74ools"} {
 		r := httptest.NewRequest("GET", "http://localhost"+path, nil)
 		want, got := httptest.NewRecorder(), httptest.NewRecorder()
 		http.NewServeMux().ServeHTTP(want, r.Clone(t.Context()))
@@ -88,6 +101,11 @@ func TestPathRedirect(t *testing.T) {
 // Host 检查先于跨源检查，两者均先于路由及业务处理。
 func TestAccessProtection(t *testing.T) {
 	h := testServer(t)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "http://external.example/api/settings", nil))
+	if w.Code != http.StatusForbidden {
+		t.Fatal(w)
+	}
 	for _, host := range []string{"external.example", "localhost:8080", "127.0.0.1:8080"} {
 		r := postChat(`{"text":"hello"}`)
 		r.Host = host

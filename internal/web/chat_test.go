@@ -31,16 +31,29 @@ func TestInvalidChatNeverCreatesConversation(t *testing.T) {
 		`{"conversation_id":"-1","text":"ok"}`:         400,
 		`{"text":"` + strings.Repeat("中", 1366) + `"}`: 413, strings.Repeat("x", 32769): 413,
 	} {
-		w := httptest.NewRecorder()
-		h(w, postChat(body))
+		w := runHandler(h, postChat(body))
 		if w.Code != want {
 			t.Fatalf("长度 %d: %d", len(body), w.Code)
 		}
 	}
-	w := httptest.NewRecorder()
-	h(w, httptest.NewRequest("POST", "/", nil))
+	w := runHandler(h, httptest.NewRequest("POST", "/", nil))
 	if w.Code != 415 {
 		t.Fatal(w.Code)
+	}
+}
+
+// 超过请求体上限时，标准库会关闭 HTTP/1.1 连接，避免复用未读完的请求。
+func TestChatBodyLimit(t *testing.T) {
+	s := httptest.NewServer(testServer(t))
+	defer s.Close()
+	body := strings.NewReader(strings.Repeat("x", (32<<10)+1))
+	res, err := s.Client().Post(s.URL+"/api/chat", "application/json", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusRequestEntityTooLarge || !res.Close {
+		t.Fatalf("超限请求返回 %d，关闭连接=%t", res.StatusCode, res.Close)
 	}
 }
 
@@ -70,8 +83,7 @@ func TestChatLifetime(t *testing.T) {
 			}
 			return "回答", nil
 		})
-		w := httptest.NewRecorder()
-		h(w, postChat(string(body)).WithContext(req))
+		w := runHandler(h, postChat(string(body)).WithContext(req))
 		cancel()
 		stop()
 		if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"conversation_id":"42","reply":"回答"}` {
@@ -81,15 +93,17 @@ func TestChatLifetime(t *testing.T) {
 }
 
 func TestChatErrors(t *testing.T) {
-	for err, status := range map[error]int{postgres.ErrConversationBusy: 409, postgres.ErrConversationMissing: 404, context.DeadlineExceeded: 504, errors.New("private"): 500} {
+	for err, status := range map[error]int{
+		postgres.ErrConversationBusy: 409, postgres.ErrConversationMissing: 404,
+		context.Canceled: 503, context.DeadlineExceeded: 504, errors.New("private"): 500,
+	} {
 		h := chatHandler(t.Context(), runtime.DefaultLimits(), func(context.Context, int64) (int64, error) {
 			if status == 404 {
 				return 0, err
 			}
 			return 7, nil
 		}, func(context.Context, int64, string) (string, error) { return "", err })
-		w := httptest.NewRecorder()
-		h(w, postChat(`{"text":"hello","conversation_id":"7"}`))
+		w := runHandler(h, postChat(`{"text":"hello","conversation_id":"7"}`))
 		if w.Code != status || strings.Contains(w.Body.String(), "private") || strings.Contains(w.Body.String(), `"conversation_id":"7"`) != (status != 404) {
 			t.Fatal(w)
 		}

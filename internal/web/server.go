@@ -28,19 +28,14 @@ func New(service context.Context, app *chat.App) http.Handler {
 		http.Error(c.Writer, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 	})
 
-	get(router, "/health", gin.WrapF(health))
+	get(router, "/health", health)
 	api := router.Group("/api")
-	get(api, "/settings", gin.WrapF(settingsHandler(app)))
-	get(api, "/tools", gin.WrapF(toolsHandler(app)))
-	api.POST("/chat", gin.WrapF(chatHandler(service, app.Agent.Limits, app.Store.ResolveConversation, app.Agent.Run)))
-	get(api, "/conversations", gin.WrapF(conversationsHandler(app.Store.Conversations)))
-	messages := messagesHandler(app.Store.Transcript)
-	get(api, "/conversations/:id/messages", func(c *gin.Context) {
-		// 过渡期间仍由原处理器从标准库请求中读取会话 ID。
-		c.Request.SetPathValue("id", c.Param("id"))
-		messages(c.Writer, c.Request)
-	})
-	get(api, "/memory/snapshot", gin.WrapF(memoryHandler(app.Store.PublishedSnapshot)))
+	get(api, "/settings", settingsHandler(app))
+	get(api, "/tools", toolsHandler(app))
+	api.POST("/chat", chatHandler(service, app.Agent.Limits, app.Store.ResolveConversation, app.Agent.Run))
+	get(api, "/conversations", conversationsHandler(app.Store.Conversations))
+	get(api, "/conversations/:id/messages", messagesHandler(app.Store.Transcript))
+	get(api, "/memory/snapshot", memoryHandler(app.Store.PublishedSnapshot))
 	return protect(normalizePath(router))
 }
 

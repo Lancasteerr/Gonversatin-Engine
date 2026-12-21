@@ -27,8 +27,7 @@ func TestConversationCursor(t *testing.T) {
 	})
 	var cursor string
 	for _, id := range []int64{5, 4} {
-		w := httptest.NewRecorder()
-		h(w, httptest.NewRequest("GET", "/?limit=1&cursor="+cursor, nil))
+		w := runHandler(h, httptest.NewRequest("GET", "/?limit=1&cursor="+cursor, nil))
 		var p page[conversationItem]
 		if json.Unmarshal(w.Body.Bytes(), &p) != nil || len(p.Items) != 1 || p.Items[0].ID != id {
 			t.Fatal(w)
@@ -39,8 +38,7 @@ func TestConversationCursor(t *testing.T) {
 		t.Fatal(cursor)
 	}
 	for _, q := range []string{"limit=0", "limit=51", "cursor=bad", "limit=1&limit=2"} {
-		w := httptest.NewRecorder()
-		h(w, httptest.NewRequest("GET", "/?"+q, nil))
+		w := runHandler(h, httptest.NewRequest("GET", "/?"+q, nil))
 		if w.Code != 400 {
 			t.Fatal(q)
 		}

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"gonversatin/internal/postgres"
 )
 
@@ -22,9 +24,9 @@ type page[T any] struct {
 }
 
 // 时间戳保留数据库精度，同一时刻用会话 ID 做稳定排序。
-func conversationsHandler(list func(context.Context, *time.Time, int64, int) ([]postgres.ConversationSummary, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		limit, cursor, ok := pageParams(r)
+func conversationsHandler(list func(context.Context, *time.Time, int64, int) ([]postgres.ConversationSummary, error)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		limit, cursor, ok := pageParams(c.Request)
 		var before *time.Time
 		var id int64
 		if cursor != "" {
@@ -36,14 +38,14 @@ func conversationsHandler(list func(context.Context, *time.Time, int64, int) ([]
 			before = &at
 		}
 		if !ok {
-			fail(w, 400, "无效的分页参数", 0)
+			fail(c.Writer, 400, "无效的分页参数", 0)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 		rows, err := list(ctx, before, id, limit+1)
 		if err != nil {
-			operationError(w, err, 0)
+			operationError(c.Writer, err, 0)
 			return
 		}
 		out := page[conversationItem]{Items: make([]conversationItem, 0, limit)}
@@ -55,6 +57,6 @@ func conversationsHandler(list func(context.Context, *time.Time, int64, int) ([]
 		for _, v := range rows {
 			out.Items = append(out.Items, conversationItem{v.ID, v.Title, v.UpdatedAt})
 		}
-		respond(w, http.StatusOK, out)
+		respond(c.Writer, http.StatusOK, out)
 	}
 }

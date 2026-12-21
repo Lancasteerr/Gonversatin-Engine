@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"gonversatin/internal/postgres"
 )
 
@@ -17,19 +19,19 @@ func TestMessages(t *testing.T) {
 		}
 		return []postgres.TranscriptTurn{{Seq: 5}, {Seq: 3}, {Seq: 1}}, nil
 	})
+	// 让 Gin 从实际路径中解析参数，错误的会话 ID 不应进入查询。
+	router := gin.New()
+	router.GET("/api/conversations/:id/messages", h)
+	const path = "/api/conversations/5/messages"
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/?limit=2", nil)
-	r.SetPathValue("id", "5")
-	h(w, r)
+	router.ServeHTTP(w, httptest.NewRequest("GET", path+"?limit=2", nil))
 	var p page[turn]
 	if json.Unmarshal(w.Body.Bytes(), &p) != nil || p.Next != "3" || len(p.Items) != 2 || p.Items[0].Seq != 3 || p.Items[1].Seq != 5 || p.Items[1].Reply != nil {
 		t.Fatal(w)
 	}
 	for _, cursor := range []string{"0", "-1", "abc"} {
-		r := httptest.NewRequest("GET", "/?cursor="+cursor, nil)
-		r.SetPathValue("id", "5")
 		w := httptest.NewRecorder()
-		h(w, r)
+		router.ServeHTTP(w, httptest.NewRequest("GET", path+"?cursor="+cursor, nil))
 		if w.Code != 400 {
 			t.Fatal(cursor)
 		}

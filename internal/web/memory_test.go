@@ -23,8 +23,7 @@ func TestSnapshotResponse(t *testing.T) {
 		{nil, errors.New("private"), 500, `{"error":"处理请求失败"}`},
 	} {
 		h := memoryHandler(func(context.Context) (snapshot.Tree, error) { return c.tree, c.err })
-		w := httptest.NewRecorder()
-		h(w, httptest.NewRequest("GET", "/", nil))
+		w := runHandler(h, httptest.NewRequest("GET", "/", nil))
 		if w.Code != c.status || strings.TrimSpace(w.Body.String()) != c.body {
 			t.Fatal(w)
 		}

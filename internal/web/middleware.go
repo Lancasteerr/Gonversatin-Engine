@@ -47,9 +47,9 @@ func normalizePath(next http.Handler) http.Handler {
 	})
 }
 
-// 单个尾斜杠保留给路由判断，只有重复斜杠和独立的点段需要清理。
+// 路径需要以斜杠开头，单个尾斜杠保留给路由判断。
 func needsRedirect(path string) bool {
-	if strings.Contains(path, "//") {
+	if !strings.HasPrefix(path, "/") || strings.Contains(path, "//") {
 		return true
 	}
 	for segment := range strings.SplitSeq(path, "/") {
