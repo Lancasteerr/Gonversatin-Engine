@@ -36,7 +36,22 @@
   font-weight: 500;
   margin: 18px 0 30px;
 }
+.jump {
+  position: sticky;
+  display: grid;
+  place-items: center;
+  top: calc(100% - 52px);
+  margin: 0 auto -34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transform: rotate(180deg);
+  z-index: 1;
+}
 .scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

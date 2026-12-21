@@ -4,6 +4,14 @@
   display: flex;
   overflow: hidden;
 }
+.rail {
+  display: flex;
+  flex: none;
+  min-height: 0;
+}
+.rail[hidden] {
+  display: none;
+}
 .sidebar {
   width: 252px;
   flex: none;

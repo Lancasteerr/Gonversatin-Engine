@@ -4,6 +4,7 @@ import { Shell } from './layout/Shell'
 import { useTheme } from './theme'
 import { useResource } from './useResource'
 import { api } from './api'
+import { History } from './layout/History'
 import { Chat } from './chat/Chat'
 import { Conversations } from './chat/session'
 
@@ -16,7 +17,7 @@ export function App() {
   const chat = <Chat store={store} limit={settings.data?.input_bytes ?? 4096} />
   return (
     <BrowserRouter>
-      <Shell>
+      <Shell history={<History store={store} />}>
         <Routes>
           <Route path="/" element={chat} />
           <Route path="/chat/:id" element={chat} />

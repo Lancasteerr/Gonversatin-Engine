@@ -10,7 +10,7 @@ const titles: Record<string, string> = {
 }
 
 export function Shell({ history, children }: { history?: ReactNode; children: ReactNode }) {
-  const { pathname } = useLocation()
+  const { pathname, key } = useLocation()
   const title = titles[pathname] ?? 'Violet'
   const [open, toggle] = useState(() => innerWidth >= 1024)
   // 仅跨越布局断点时重置，普通缩放不覆盖用户操作。
@@ -22,7 +22,7 @@ export function Shell({ history, children }: { history?: ReactNode; children: Re
   }, [])
   useEffect(() => {
     if (innerWidth < 768) toggle(false)
-  }, [pathname])
+  }, [key])
   return (
     <div
       className={s.shell}
@@ -30,22 +30,20 @@ export function Shell({ history, children }: { history?: ReactNode; children: Re
         if (e.key === 'Escape') toggle(false)
       }}
     >
-      {open && (
-        <>
-          <button
-            aria-label="Close navigation"
-            className={s.backdrop}
-            onClick={() => toggle(false)}
-          />
-          <Sidebar
-            title={title}
-            history={history}
-            onChoose={() => {
-              if (innerWidth < 768) toggle(false)
-            }}
-          />
-        </>
-      )}
+      <div hidden={!open} className={s.rail}>
+        <button
+          aria-label="Close navigation"
+          className={s.backdrop}
+          onClick={() => toggle(false)}
+        />
+        <Sidebar
+          title={title}
+          history={history}
+          onChoose={() => {
+            if (innerWidth < 768) toggle(false)
+          }}
+        />
+      </div>
       <main className={s.main}>
         <header className={s.header}>
           <button

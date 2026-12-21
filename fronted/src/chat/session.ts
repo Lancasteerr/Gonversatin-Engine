@@ -103,7 +103,7 @@ export class Conversations {
   async send(key: string, text: string) {
     if (this.get(key).waiting) return
     const saved = isSaved(key)
-    if (!saved) {
+    if (!saved && !this.sessions.has(key)) {
       saveDraft(key, text)
       saveDraft('new', '')
     }
@@ -122,10 +122,11 @@ export class Conversations {
     })
     let id = key
     let error: string | undefined
+    let reply: string | null = null
     try {
       const data = await api.send(text, saved ? key : undefined)
       id = data.conversation_id
-      local.reply = data.reply
+      reply = data.reply
     } catch (err) {
       const failure = err instanceof WebError ? err : undefined
       id = failure?.conversationId ?? key
@@ -143,7 +144,7 @@ export class Conversations {
       waiting: false,
       loading: false,
       error,
-      local: error ? undefined : { ...local },
+      local: error ? undefined : { ...local, reply },
     })
     if (!error) await this.load(id)
   }

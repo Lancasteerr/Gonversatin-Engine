@@ -1,0 +1,44 @@
+/* 历史区单独翻页，标题保留完整的悬停文本。 */
+.list {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding-block: 23px;
+}
+.list h2 {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 22px;
+  margin: 14px 9px 11px;
+}
+.list div:first-child h2 {
+  margin-top: 0;
+}
+.list a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 36px;
+  padding-inline: 10px;
+  margin-bottom: 2px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.list a:hover {
+  background: var(--soft);
+}
+.list a[aria-current] {
+  background: var(--selected);
+  font-weight: 500;
+  color: var(--ink);
+}
+.loading {
+  width: 70%;
+  height: 10px;
+  background: var(--line);
+  border-radius: 5px;
+  box-shadow: 0 30px var(--line);
+  margin: 0 10px;
+}

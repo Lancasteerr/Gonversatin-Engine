@@ -1,4 +1,5 @@
-import { Flower } from '../Icon'
+import { useReading } from './useReading'
+import { Icon, Flower } from '../Icon'
 import { type Turn } from '../api'
 import { Conversations, isSaved } from './session'
 import s from './Chat.module.css'
@@ -55,11 +56,23 @@ function Exchange({
 export function Transcript({ store, id }: { store: Conversations; id: string }) {
   const session = store.get(id)
   const { turns, local, error, loadError, loading, waiting } = session
+  const reading = useReading(store, id)
   const refresh = () => void store.load(id)
   const unknown = !isSaved(id) && !waiting && !error
   return (
-    <div className={s.scroll}>
+    <div
+      className={s.scroll}
+      ref={reading.view}
+      onScroll={reading.scroll}
+      role="log"
+      aria-label="Messages"
+    >
       <div className={s.reading}>
+        {reading.jump && (
+          <button className={s.jump} aria-label="Jump to latest" onClick={reading.bottom}>
+            <Icon name="send" />
+          </button>
+        )}
         {loading && !turns.length && !local && <p className="notice">Loading messages…</p>}
         {turns.map((t) => (
           <Exchange key={t.seq} turn={t} waiting={false} refresh={refresh} />
