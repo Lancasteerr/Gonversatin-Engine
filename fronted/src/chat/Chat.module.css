@@ -85,6 +85,11 @@
   background: var(--bubble);
   border-radius: 18px;
 }
+.copy {
+  display: flex;
+  margin: 7px 0 0 -8px;
+  min-height: 32px;
+}
 .reply {
   display: flex;
   gap: 10px;

@@ -1,0 +1,112 @@
+/* 控制宽表和代码块的滚动范围，长内容不撑开消息主栏。 */
+.prose > * + * {
+  margin-top: 6px;
+}
+.prose p {
+  white-space: pre-wrap;
+}
+.prose :is(h1, h2, h3) {
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 30px;
+  margin-block: 16px 8px;
+}
+.prose h1 {
+  font-size: 22px;
+  line-height: 32px;
+}
+.prose :first-child {
+  margin-top: 0;
+}
+.prose ul,
+.prose ol {
+  padding-left: 24px;
+  margin-block: 8px;
+}
+.prose blockquote {
+  margin: 12px 0;
+  padding-left: 16px;
+  color: var(--muted);
+  border-left: 3px solid var(--accent);
+}
+.prose a {
+  color: var(--link);
+  text-decoration: underline;
+}
+.prose code {
+  font-size: 14px;
+}
+.prose :not(pre) > code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--soft);
+}
+.code {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-block: 12px;
+}
+.code header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  font-size: 13px;
+  margin-inline: 18px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.code pre,
+.table {
+  overflow: auto;
+}
+.code pre {
+  padding: 16px 18px;
+  line-height: 24px;
+  tab-size: 4;
+}
+.table table {
+  border-collapse: collapse;
+}
+.table :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+}
+.tools {
+  font-size: 14px;
+  margin: 6px 0 12px;
+}
+.tools summary {
+  display: flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  color: var(--muted);
+}
+.tools summary::-webkit-details-marker {
+  display: none;
+}
+.tools[open] summary span {
+  transform: rotate(90deg);
+}
+.tools div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 16px;
+  background: var(--soft);
+  border-radius: 9px;
+  margin-top: 8px;
+}
+.tools div span {
+  color: var(--muted);
+}
+.tools [data-result='failed'] {
+  color: var(--error);
+}
+.tools [data-result='succeeded'] {
+  color: light-dark(#496755, #9bc8a6);
+}

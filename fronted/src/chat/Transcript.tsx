@@ -1,3 +1,5 @@
+import { Copy } from '../Copy'
+import { Markdown, ToolResults } from './Markdown'
 import { useReading } from './useReading'
 import { Icon, Flower } from '../Icon'
 import { type Turn } from '../api'
@@ -27,6 +29,7 @@ function Exchange({
     <article className={s.turn} data-seq={turn.seq}>
       <time dateTime={turn.created_at}>{timestamp(turn.created_at)}</time>
       <div className={s.user}>{turn.user}</div>
+      {turn.reply === null && !!turn.tools?.length && <ToolResults items={turn.tools} />}
       {turn.reply === null ? (
         <div className="notice">
           {waiting ? (
@@ -45,7 +48,11 @@ function Exchange({
           <Flower size={32} />
           <div>
             <strong>Violet</strong>
-            <p>{turn.reply}</p>
+            {!!turn.tools?.length && <ToolResults items={turn.tools} />}
+            <Markdown text={turn.reply} />
+            <div className={s.copy}>
+              <Copy value={turn.reply} label="Copy reply" />
+            </div>
           </div>
         </div>
       )}
