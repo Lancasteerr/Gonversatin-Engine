@@ -4,9 +4,11 @@ package chat
 import (
 	"time"
 
+	"gonversatin/internal/dreaming"
 	"gonversatin/internal/postgres"
 	"gonversatin/internal/qwen"
 	"gonversatin/internal/runtime"
+	"gonversatin/internal/settings"
 	"gonversatin/internal/shortterm"
 	"gonversatin/internal/tools"
 	"gonversatin/internal/workingcontext"
@@ -23,7 +25,22 @@ type App struct {
 
 // New 在启动时读取配置并创建客户端，数据库连接仍按操作获取。
 func New(path string, lookupEnv func(string) (string, bool)) (*App, error) {
-	cfg, err := loadConfig(path, lookupEnv)
+	lookup, err := settings.Read(path, lookupEnv)
+	if err != nil {
+		return nil, err
+	}
+	return FromSettings(lookup)
+}
+
+// Dreaming 复用聊天的模型和存储。何时启动调度由入口决定。
+func (a *App) Dreaming() dreaming.Jobs {
+	manager := a.Agent.Context
+	return dreaming.NewJobs(a.Store, a.Agent.Model.Complete, manager.Budget, manager.SnapshotLocation, dreaming.DefaultBatch)
+}
+
+// FromSettings 允许 Web 用同一份配置组装聊天和常驻服务。
+func FromSettings(lookup settings.Lookup) (*App, error) {
+	cfg, err := parseConfig(lookup)
 	if err != nil {
 		return nil, err
 	}

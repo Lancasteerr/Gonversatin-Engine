@@ -17,12 +17,8 @@ type config struct {
 	snapshotLocation *time.Location
 }
 
-// loadConfig 先查进程环境，再查 .env；解析文件时不改写进程环境。
-func loadConfig(path string, lookupEnv func(string) (string, bool)) (config, error) {
-	lookup, err := settings.Read(path, lookupEnv)
-	if err != nil {
-		return config{}, err
-	}
+// parseConfig 只处理聊天配置，普通 CLI 无需校验常驻作业的间隔。
+func parseConfig(lookup settings.Lookup) (config, error) {
 	services, err := settings.LoadServices(lookup)
 	if err != nil {
 		return config{}, err

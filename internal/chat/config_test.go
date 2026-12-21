@@ -6,8 +6,18 @@ import (
 	"strings"
 	"testing"
 
+	"gonversatin/internal/settings"
 	"gonversatin/internal/workingcontext"
 )
+
+// 同时覆盖文件读取和聊天配置解析。
+func loadConfig(path string, lookupEnv settings.Lookup) (config, error) {
+	lookup, err := settings.Read(path, lookupEnv)
+	if err != nil {
+		return config{}, err
+	}
+	return parseConfig(lookup)
+}
 
 // 模拟进程变量与文件同时设置，覆盖优先级、引号和 Windows 换行。
 func TestLoadConfigPrecedence(t *testing.T) {

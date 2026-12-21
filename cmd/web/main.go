@@ -6,13 +6,17 @@ import (
 	"errors"
 	"flag"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	"gonversatin/internal/chat"
+	"gonversatin/internal/dreaming"
+	"gonversatin/internal/settings"
 	"gonversatin/internal/web"
 )
 
@@ -22,31 +26,70 @@ func main() {
 	if *port < 1 || *port > 65535 {
 		log.Fatal("端口必须在 1 到 65535 之间")
 	}
-	app, err := chat.New(".env", os.LookupEnv)
-	if err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, "127.0.0.1:"+strconv.Itoa(*port)); err != nil {
 		log.Fatal(err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+}
+
+// 只有端口绑定成功后才启动后台作业，避免重复启动 Web 时意外调用模型。
+func run(ctx context.Context, addr string) error {
+	lookup, err := settings.Read(".env", os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	app, err := chat.FromSettings(lookup)
+	if err != nil {
+		return err
+	}
+	schedule, err := settings.Dreaming(lookup, "all")
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	return serve(ctx, listener, app, schedule)
+}
+
+// serve 统一管理 HTTP 和两个常驻作业。监听异常退出也会取消正在执行的请求。
+func serve(parent context.Context, listener net.Listener, app *chat.App, schedule dreaming.Schedule) error {
+	ctx, stop := context.WithCancel(parent)
 	defer stop()
 	server := &http.Server{
-		Addr: "127.0.0.1:" + strconv.Itoa(*port), Handler: web.New(ctx, app),
+		Handler:           web.New(ctx, app),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 3 * time.Minute, IdleTimeout: time.Minute,
 	}
-	// 退出时主协程等待处理器释放连接，避免 ListenAndServe 先返回导致进程提前退出。
+	jobs := app.Dreaming()
+	jobs.Logf = log.Printf
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		jobs.Serve(ctx, schedule, log.Printf)
+	}()
 	stopped := make(chan error, 1)
-	go func() { stopped <- server.ListenAndServe() }()
-	log.Printf("本地聊天接口 http://%s", server.Addr)
+	go func() { stopped <- server.Serve(listener) }()
+	log.Printf("本地聊天接口 http://%s", listener.Addr())
+	var serveErr error
 	select {
-	case err := <-stopped:
-		if !errors.Is(err, http.ErrServerClosed) {
-			log.Fatal(err)
+	case serveErr = <-stopped:
+		if errors.Is(serveErr, http.ErrServerClosed) {
+			serveErr = nil
 		}
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := server.Shutdown(shutdown); err != nil {
-			log.Print(err)
-		}
+	}
+	stop()
+	// HTTP 处理器和后台作业共用同一份退出时间预算。
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := server.Shutdown(shutdown)
+	select {
+	case <-done:
+		return errors.Join(serveErr, err)
+	case <-shutdown.Done():
+		return errors.Join(serveErr, err, errors.New("等待 Dreaming 退出超时"))
 	}
 }
