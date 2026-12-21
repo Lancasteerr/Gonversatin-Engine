@@ -2,6 +2,35 @@ package postgres
 
 import "context"
 
+// WithDreamLock 使用专用连接持有会话级锁，不在推理期间保持事务。
+// 聊天使用正会话 ID，短期概要用其相反数，0 留给全局快照。
+func (s *Store) WithDreamLock(ctx context.Context, id int64, run func() error) (bool, error) {
+	conn, err := s.connect(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer closeConnection(ctx, conn)
+	var locked bool
+	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1::bigint)", -id).Scan(&locked); err != nil || !locked {
+		return false, err
+	}
+	return true, run()
+}
+
+// HasPendingMemories 只检查全局游标后是否有记忆，空闲时不加载快照树。
+func (s *Store) HasPendingMemories(ctx context.Context) (bool, error) {
+	conn, err := s.connect(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer closeConnection(ctx, conn)
+	var pending bool
+	err = conn.QueryRow(ctx, `SELECT EXISTS (
+		SELECT FROM memories WHERE id > s.through_memory_id
+	) FROM user_snapshot s WHERE singleton`).Scan(&pending)
+	return pending, err
+}
+
 const pendingShortTerm = `
 	SELECT c.id FROM conversations c
 	LEFT JOIN short_term_progress st ON st.conversation_id = c.id

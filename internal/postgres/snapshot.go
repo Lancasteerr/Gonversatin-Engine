@@ -21,7 +21,7 @@ func (j *journal) Snapshot(ctx context.Context) (snapshot.Tree, error) {
 	return tree, err
 }
 
-// DreamBatch 只取已提交的新记忆。推理期间不占用连接或阻塞聊天写入。
+// DreamBatch 只取已提交的新记忆。读取连接在推理前归还，作业锁由独立连接持有。
 func (s *Store) DreamBatch(ctx context.Context, limit int) (int64, snapshot.Tree, []snapshot.Memory, error) {
 	conn, err := s.connect(ctx)
 	if err != nil {

@@ -23,6 +23,8 @@ type Store interface {
 	SnapshotStore
 	PendingConversations(context.Context, int) ([]int64, error)
 	ResolveConversation(context.Context, int64) (int64, error)
+	HasPendingMemories(context.Context) (bool, error)
+	WithDreamLock(context.Context, int64, func() error) (bool, error)
 }
 
 // Jobs 只执行一批，调度频率由调用方决定。启动后各字段保持只读。
@@ -34,6 +36,7 @@ type Jobs struct {
 	Conversation int64
 	Limit        int
 	Logf         func(string, ...any)
+	skipBusy     bool
 }
 
 // NewJobs 复用已有的模型调用和窗口配置，两个任务分别预留自己的输出预算。
@@ -78,9 +81,9 @@ func (j Jobs) RunShortTerm(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(failures, err)...)
 		}
-		jobCtx, cancel := context.WithTimeout(ctx, jobTimeout)
-		changed, err := j.short.Run(jobCtx, id)
-		cancel()
+		changed, err := j.runLocked(ctx, id, func(ctx context.Context) (bool, error) {
+			return j.short.Run(ctx, id)
+		})
 		if err != nil {
 			failures = append(failures, fmt.Errorf("会话 %d short-term: %w", id, err))
 		} else if changed && j.Logf != nil {
@@ -92,11 +95,32 @@ func (j Jobs) RunShortTerm(ctx context.Context) error {
 
 // RunSnapshot 共享快照按全局游标处理，空批次不输出日志。
 func (j Jobs) RunSnapshot(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, jobTimeout)
-	defer cancel()
-	changed, err := j.snapshot.Run(ctx)
+	// 空闲时只查索引。即使另一个进程已抢先发布，持锁后也会重新读取真实游标。
+	check, cancel := context.WithTimeout(ctx, 10*time.Second)
+	pending, err := j.store.HasPendingMemories(check)
+	cancel()
+	if err != nil || !pending {
+		return err
+	}
+	changed, err := j.runLocked(ctx, 0, j.snapshot.Run)
 	if changed && err == nil && j.Logf != nil {
 		j.Logf("已发布共享快照整理进度")
 	}
 	return err
+}
+
+// runLocked 从读取批次到发布结果都持有作业锁。常驻遇忙等下一轮，手动执行明确报错。
+func (j Jobs) runLocked(ctx context.Context, id int64, run func(context.Context) (bool, error)) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, jobTimeout)
+	defer cancel()
+	var changed bool
+	locked, err := j.store.WithDreamLock(ctx, id, func() error {
+		var err error
+		changed, err = run(ctx)
+		return err
+	})
+	if err == nil && !locked && !j.skipBusy {
+		return false, errors.New("Dreaming 作业已由其他进程执行")
+	}
+	return changed, err
 }
