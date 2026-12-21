@@ -1,0 +1,140 @@
+/* 两栏分别滚动，输入区域不会被历史列表推出窗口。 */
+.shell {
+  height: 100dvh;
+  display: flex;
+  overflow: hidden;
+}
+.sidebar {
+  width: 252px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 21px 14px 20px;
+  background: var(--side);
+  overflow-y: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 4px;
+  height: 46px;
+  flex: none;
+}
+.brand strong {
+  display: block;
+  font-size: 17px;
+  letter-spacing: -0.4px;
+  line-height: 23px;
+}
+.brand p {
+  line-height: 20px;
+  color: var(--muted);
+}
+.link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 13px;
+  height: 42px;
+  flex: none;
+  border-radius: 9px;
+  font-size: 15px;
+}
+.link:hover {
+  background: color-mix(in srgb, var(--selected) 60%, transparent);
+}
+.link[aria-current] {
+  background: var(--selected);
+  font-weight: 500;
+}
+.newChat {
+  margin: 21px 0 16px;
+}
+.newChat .link {
+  border: 1px solid var(--line);
+  height: 46px;
+  border-radius: 10px;
+  font-weight: 500;
+  gap: 10px;
+}
+.sidebar nav {
+  display: grid;
+  gap: 4px;
+}
+.history {
+  flex: 1;
+  min-height: 110px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  margin: 26px 0 20px;
+  border-block: 1px solid var(--line);
+}
+.connection {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  gap: 9px;
+  padding-left: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 8px;
+}
+.connection span:first-child {
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.connection [data-status='Engine connected']:first-child {
+  background: var(--green);
+}
+.connection [data-status='Engine unavailable']:first-child {
+  background: var(--error);
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.header {
+  height: 58px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 16px;
+  font-weight: 500;
+  padding: 0 15px;
+}
+.backdrop {
+  display: none;
+}
+@media (max-width: 767px) {
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 2;
+  }
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #0003;
+    z-index: 1;
+  }
+}
+@media (max-height: 660px) {
+  .sidebar {
+    padding-block: 10px;
+  }
+  .newChat,
+  .history {
+    margin-block: 8px;
+  }
+  .header {
+    height: 46px;
+  }
+}

@@ -1,0 +1,65 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
+import { Icon } from '../Icon'
+import { Sidebar } from './Sidebar'
+import s from './Shell.module.css'
+const titles: Record<string, string> = {
+  '/memory': 'Memory',
+  '/tools': 'Tools',
+  '/settings': 'Settings',
+}
+
+export function Shell({ history, children }: { history?: ReactNode; children: ReactNode }) {
+  const { pathname } = useLocation()
+  const title = titles[pathname] ?? 'Violet'
+  const [open, toggle] = useState(() => innerWidth >= 1024)
+  // 仅跨越布局断点时重置，普通缩放不覆盖用户操作。
+  useEffect(() => {
+    const wide = matchMedia('(min-width:1024px)')
+    const update = () => toggle(wide.matches)
+    wide.addEventListener('change', update)
+    return () => wide.removeEventListener('change', update)
+  }, [])
+  useEffect(() => {
+    if (innerWidth < 768) toggle(false)
+  }, [pathname])
+  return (
+    <div
+      className={s.shell}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') toggle(false)
+      }}
+    >
+      {open && (
+        <>
+          <button
+            aria-label="Close navigation"
+            className={s.backdrop}
+            onClick={() => toggle(false)}
+          />
+          <Sidebar
+            title={title}
+            history={history}
+            onChoose={() => {
+              if (innerWidth < 768) toggle(false)
+            }}
+          />
+        </>
+      )}
+      <main className={s.main}>
+        <header className={s.header}>
+          <button
+            className="iconButton"
+            aria-expanded={open}
+            aria-label="Toggle sidebar"
+            onClick={() => toggle(!open)}
+          >
+            <Icon name="panel" size={18} />
+          </button>
+          {title}
+        </header>
+        {children}
+      </main>
+    </div>
+  )
+}
