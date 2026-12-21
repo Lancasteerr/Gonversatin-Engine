@@ -5,12 +5,14 @@ import { useTheme } from './theme'
 import { useResource } from './useResource'
 import { api } from './api'
 import { History } from './layout/History'
+import { Settings } from './workspace/Settings'
+import { Memory, Tools } from './workspace/Workspace'
 import { Chat } from './chat/Chat'
 import { Conversations } from './chat/session'
 
 // 会话状态位于路由之上，切换页面不会取消其他会话的请求。
 export function App() {
-  useTheme()
+  const appearance = useTheme()
   const settings = useResource(api.settings)
   const [store] = useState(() => new Conversations())
   useSyncExternalStore(store.subscribe, store.snapshot)
@@ -21,6 +23,9 @@ export function App() {
         <Routes>
           <Route path="/" element={chat} />
           <Route path="/chat/:id" element={chat} />
+          <Route path="/memory" element={<Memory />} />
+          <Route path="/tools" element={<Tools />} />
+          <Route path="/settings" element={<Settings {...appearance} settings={settings} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Shell>

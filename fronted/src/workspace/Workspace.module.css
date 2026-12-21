@@ -1,0 +1,241 @@
+/* 辅助页面与消息区共享正文栏宽和对齐位置。 */
+.page {
+  padding: 50px max(var(--gutter), (100% - var(--measure)) / 2) 60px;
+  overflow: auto;
+  flex: 1;
+}
+.page h1 {
+  font-size: 30px;
+  letter-spacing: -0.85px;
+  font-weight: 600;
+  line-height: 44px;
+  margin-right: auto;
+}
+.page h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 40px 0 16px;
+}
+.page h3 {
+  font-size: 16px;
+  font-weight: 500;
+}
+.page p {
+  color: var(--muted);
+}
+.page > p {
+  margin: 10px 0 33px;
+  font-size: 15px;
+  line-height: 25px;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.title button {
+  min-width: 96px;
+}
+.snapshot,
+.empty {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px 18px;
+  line-height: 26px;
+}
+.snapshot {
+  display: flex;
+  gap: 20px;
+  overflow: auto;
+  font-size: 14px;
+}
+.snapshot pre:first-child {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+.empty {
+  text-align: center;
+  color: var(--muted);
+}
+.tool {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 26px 0 30px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.tool:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.tool p {
+  line-height: 24px;
+  margin-top: 5px;
+}
+.tool > div {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 11px;
+  background: light-dark(#ece9f1, #34323f);
+  display: grid;
+  place-items: center;
+}
+.page dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: stretch;
+}
+.page dt,
+.page dd {
+  margin: 0;
+  font-size: 15px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.page dd {
+  color: var(--muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.page dl > :nth-last-child(-n + 2) {
+  border: 0;
+}
+.themes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(12px, 4vw, 54px);
+  padding-bottom: 42px;
+  border-bottom: 1px solid var(--line);
+}
+.themes label {
+  font-weight: 500;
+  cursor: pointer;
+}
+.themes input {
+  accent-color: var(--link);
+  float: right;
+  width: 16px;
+  height: 16px;
+  margin: 2px 6px 0;
+}
+.sample {
+  display: block;
+  position: relative;
+  aspect-ratio: 220/111;
+  margin-bottom: 11px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+}
+.themes label:has(:checked) .sample {
+  border-color: var(--accent);
+}
+/* 系统主题示意用两张半幅场景共用相同的几何。 */
+.preview {
+  position: absolute;
+  inset: 5px;
+  background: #faf9f6;
+  display: flex;
+  border-radius: 7px;
+  overflow: hidden;
+  --mini-side: #f0efeb;
+  --mini-input: white;
+  --mini-line: #dedcd5;
+  --mini-ink: #656461;
+  --flower: url('../assets/flower.svg');
+}
+.preview[data-dark='true'] {
+  background: #1c1c1c;
+  --mini-side: #242424;
+  --mini-input: #252525;
+  --mini-line: #454543;
+  --mini-ink: #bcbab7;
+  --flower: url('../assets/flower-dark.svg');
+}
+.preview + .preview {
+  clip-path: inset(0 0 0 50%);
+}
+.preview i {
+  background: var(--mini-line);
+  border-radius: 4px;
+  display: block;
+}
+.miniSide {
+  width: 26%;
+  background: var(--mini-side);
+  display: flex;
+  flex-direction: column;
+  gap: 8%;
+  justify-content: center;
+  align-items: center;
+}
+.miniSide i {
+  height: 3%;
+  width: 52%;
+}
+.miniSide i:first-child,
+.miniChat i:first-of-type {
+  background: var(--mini-ink);
+  height: 5%;
+}
+.miniSide i:nth-child(2) {
+  height: 10%;
+  width: 74%;
+  margin-top: 6%;
+}
+.miniChat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8%;
+}
+.miniChat i:first-of-type {
+  width: 38%;
+}
+.miniChat i:last-child {
+  width: 80%;
+  height: 24%;
+  border-radius: 6px;
+  border: 1px solid var(--mini-line);
+  background: var(--mini-input);
+  position: relative;
+}
+.miniChat i:last-child:after {
+  content: '';
+  position: absolute;
+  right: 5%;
+  top: 32%;
+  height: 36%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--mini-ink);
+}
+@media (max-width: 600px) {
+  .page {
+    padding-top: 20px;
+  }
+  .themes {
+    gap: 8px;
+  }
+  .themes label {
+    font-size: 12px;
+  }
+  .themes input {
+    margin-right: 1px;
+  }
+  .title {
+    gap: 6px;
+  }
+  .title button {
+    min-width: 0;
+  }
+  .miniChat > span {
+    max-height: 30%;
+  }
+}
