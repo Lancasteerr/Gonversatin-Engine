@@ -37,7 +37,7 @@ func TestDreamingJobsExcludeDuplicateInference(t *testing.T) {
 		compete := cli.RunShortTerm
 		reply := `{"Summaries":[{"run_id":"run1","summary":"正式概要"}]}`
 		if len(req.Tools) != 0 {
-			compete, reply = cli.RunSnapshot, "完成"
+			compete, reply = cli.RunSnapshot, `{"Completed":true}`
 		}
 		if err := compete(ctx); err == nil || !strings.Contains(err.Error(), "其他进程") {
 			t.Fatalf("手动作业应明确提示占用: %v", err)

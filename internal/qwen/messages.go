@@ -10,7 +10,7 @@ import (
 )
 
 type chatRequest struct {
-	ResponseFormat      *responseFormat `json:"response_format,omitempty"`
+	ResponseFormat      *responseFormat `json:"response_format"`
 	Model               string          `json:"model"`
 	Messages            []chatMessage   `json:"messages"`
 	Tools               []chatTool      `json:"tools,omitempty"`
@@ -49,13 +49,12 @@ func makeRequest(model string, input conversation.ModelRequest) (chatRequest, er
 		Model: model, MaxCompletionTokens: input.MaxOutputTokens,
 		Messages: make([]chatMessage, 0, len(input.Messages)),
 	}
-	if input.OutputSchema != nil {
-		format, err := makeFormat(input.OutputSchema)
-		if err != nil {
-			return chatRequest{}, err
-		}
-		request.ResponseFormat = format
+	// 所有生产任务都必须声明协议，缺失时禁止退回自由文本。
+	format, err := makeFormat(input.OutputSchema)
+	if err != nil {
+		return chatRequest{}, err
 	}
+	request.ResponseFormat = format
 	for _, message := range input.Messages {
 		encoded := chatMessage{Content: &message.Text}
 		switch message.Kind {

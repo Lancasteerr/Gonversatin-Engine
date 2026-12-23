@@ -49,7 +49,7 @@ func TestPublishAndConsumeOnce(t *testing.T) {
 	job := dreaming.DreamRun{Store: store, BatchSize: 8, MaxSteps: 2, InputTokens: 30000, OutputTokens: 1000,
 		Complete: func(context.Context, conversation.ModelRequest) (conversation.Message, error) {
 			calls++
-			return conversation.Message{Kind: conversation.AssistantFinal, Text: "完成"}, nil
+			return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Completed":true}`}, nil
 		}}
 	for _, want := range []bool{true, false} {
 		if ok, err := job.Run(ctx); err != nil || ok != want {

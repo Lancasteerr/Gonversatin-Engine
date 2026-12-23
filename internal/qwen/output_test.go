@@ -45,6 +45,9 @@ func TestStrictOutputRequest(t *testing.T) {
 }
 
 func TestInvalidOutputSchema(t *testing.T) {
+	if _, err := makeRequest("test", conversation.ModelRequest{}); err == nil {
+		t.Fatal("缺少输出协议时不应发送请求")
+	}
 	for _, s := range []string{"", "null", "[]", `{"type":"string"}`, "{"} {
 		if _, err := makeRequest("test", conversation.ModelRequest{OutputSchema: &conversation.OutputSchema{Name: "test", Schema: json.RawMessage(s)}}); err == nil {
 			t.Errorf("错误地接受了 %q", s)

@@ -46,7 +46,7 @@ func TestDreamRunPrefix(t *testing.T) {
 	steps := 0
 	job.Complete = func(_ context.Context, r conversation.ModelRequest) (conversation.Message, error) {
 		steps++
-		if len(r.Tools) != 3 || r.EstimatedTokens() > job.InputTokens || strings.Contains(r.Messages[2].Text, "超长") {
+		if r.OutputSchema != dreamSchema || len(r.Tools) != 3 || r.EstimatedTokens() > job.InputTokens || strings.Contains(r.Messages[2].Text, "超长") {
 			t.Fatal("预算或工具错误")
 		}
 		if steps == 1 {
@@ -55,7 +55,7 @@ func TestDreamRunPrefix(t *testing.T) {
 		if len(r.Messages) != 5 || r.Messages[4].Receipt.CallID != "c" || !strings.Contains(r.Messages[1].Text, `"silent_hours":48`) {
 			t.Fatal("工作副本或回执没有更新")
 		}
-		return conversation.Message{Kind: conversation.AssistantFinal, Text: "完成"}, nil
+		return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Completed":true}`}, nil
 	}
 	if ok, err := job.Run(ctx); err != nil || !ok || steps != 2 || s.cursor != 3 || len(s.tree) != 1 || !s.tree[0].LastActiveAt.Equal(at) {
 		t.Fatalf("发布失败: %v %+v", err, s)
@@ -74,6 +74,12 @@ func TestDreamFailuresKeepSnapshot(t *testing.T) {
 	}{
 		{"非法来源", edits(`{"title":"主题","memory_ids":[2]}`)},
 		{"未完成", conversation.Message{Kind: conversation.AssistantFinal, Text: "整份快照"}},
+		{"旧协议", conversation.Message{Kind: conversation.AssistantFinal, Text: "完成"}},
+		{"否定", conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Completed":false}`}},
+		{"缺失", conversation.Message{Kind: conversation.AssistantFinal, Text: `{}`}},
+		{"重复", conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Completed":true,"Completed":true}`}},
+		{"意外采集", conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Completed":true,"Memories":[]}`}},
+		{"字符串", conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Completed":"true"}`}},
 		{"步数耗尽", edits(`{"title":"另一个主题"}`)},
 		{"输入超限", edits(`{"title":"` + strings.Repeat("a", 16000) + `"}`)},
 	} {

@@ -65,7 +65,7 @@ func TestWebDreaming(t *testing.T) {
 					`{"title":"语言","content":"使用 Go","memory_ids":[1]}`)
 				return
 			}
-			reply = "完成"
+			reply = `{"Completed":true}`
 		case body.Messages[len(body.Messages)-1].Content == "使用 Go":
 			reply = `{"Reply":"收到","Memories":["使用 Go"]}`
 		}

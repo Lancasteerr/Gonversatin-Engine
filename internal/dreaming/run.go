@@ -5,12 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"gonversatin/internal/conversation"
+	"gonversatin/internal/modeloutput"
 	"gonversatin/internal/snapshot"
 )
+
+// 完成信号只允许确认本批已处理；具体修改必须经过快照工具。
+var dreamSchema = modeloutput.MustDefine("dream_final", `{
+	"type": "object",
+	"properties": {"Completed": {"type": "boolean", "const": true}},
+	"required": ["Completed"],
+	"additionalProperties": false
+}`)
 
 type SnapshotStore interface {
 	DreamBatch(context.Context, int) (int64, snapshot.Tree, []snapshot.Memory, error)
@@ -58,8 +66,9 @@ func (job DreamRun) Run(ctx context.Context) (bool, error) {
 		}
 		switch answer.Kind {
 		case conversation.AssistantFinal:
-			if strings.TrimSpace(answer.Text) != "完成" {
-				return false, errors.New("记忆整理未明确结束")
+			fields, err := modeloutput.Object([]byte(answer.Text), "Completed")
+			if err != nil || string(fields["Completed"]) != "true" {
+				return false, fmt.Errorf("记忆整理未明确结束: %w", modeloutput.ErrInvalid)
 			}
 			if err := ctx.Err(); err != nil {
 				return false, err

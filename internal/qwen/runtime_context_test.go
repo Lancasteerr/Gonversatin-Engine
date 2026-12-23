@@ -8,6 +8,7 @@ import (
 
 func TestRequestEndsWithRuntimeContextAfterToolReceipt(t *testing.T) {
 	input := conversation.ModelRequest{
+		OutputSchema: &conversation.OutputSchema{Name: "test", Schema: []byte(`{"type":"object"}`)},
 		Messages: []conversation.Message{
 			{Kind: conversation.User, Text: "用户问题"},
 			{Kind: conversation.AssistantToolCalls, ToolCalls: []conversation.ToolCall{{ID: "a", Name: "tool", Arguments: "{}"}}},

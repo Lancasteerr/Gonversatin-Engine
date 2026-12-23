@@ -16,7 +16,7 @@ import (
 func TestChatCompletions(t *testing.T) {
 	responses := []string{
 		`{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"先计算","tool_calls":[{"id":"call-a","type":"function","function":{"name":"multiply","arguments":"{\"a\":2,\"b\":3}"}}]}}]}`,
-		`{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"6"}}]}`,
+		`{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}]}`,
 		`{"choices":[{"finish_reason":"length","message":{"role":"assistant","content":"部分文本"}}]}`,
 	}
 	requests := make(chan chatRequest, len(responses))
@@ -38,6 +38,7 @@ func TestChatCompletions(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := conversation.ModelRequest{
+		OutputSchema:    &conversation.OutputSchema{Name: "test", Schema: json.RawMessage(`{"type":"object"}`)},
 		Messages:        []conversation.Message{{Kind: conversation.User, Text: "计算 2×3"}},
 		Tools:           []conversation.ToolDefinition{{Name: "multiply", Parameters: json.RawMessage(`{"type":"object"}`)}},
 		MaxOutputTokens: 256,
@@ -53,7 +54,7 @@ func TestChatCompletions(t *testing.T) {
 		},
 	})
 	answer, err := client.Complete(context.Background(), request)
-	if err != nil || answer.Kind != conversation.AssistantFinal || answer.Text != "6" {
+	if err != nil || answer.Kind != conversation.AssistantFinal || answer.Text != "{}" {
 		t.Fatalf("最终回复不正确: %+v, %v", answer, err)
 	}
 	if _, err := client.Complete(context.Background(), request); err == nil || !strings.Contains(err.Error(), "截断") {

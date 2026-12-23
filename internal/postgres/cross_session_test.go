@@ -67,7 +67,7 @@ func TestCrossSessionDream(t *testing.T) {
 				args := fmt.Sprintf(`{"title":"本项目","content":"首版使用快照，因规模可控。","memory_ids":[%d]}`, batch[0].ID)
 				return conversation.Message{Kind: conversation.AssistantToolCalls, ToolCalls: []conversation.ToolCall{{ID: "create", Name: "create_node", Arguments: args}}}, nil
 			}
-			return conversation.Message{Kind: conversation.AssistantFinal, Text: "完成"}, nil
+			return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Completed":true}`}, nil
 		}}
 	if changed, err := dream.Run(ctx); err != nil || !changed {
 		t.Fatal(err)

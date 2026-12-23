@@ -59,7 +59,7 @@ func TestRejectOverCapacityOnPublish(t *testing.T) {
 			args, err := json.Marshal(map[string]any{"title": "项目", "content": strings.Repeat("a", 3400), "memory_ids": []int{1}})
 			return edits(string(args)), err
 		}
-		return conversation.Message{Kind: conversation.AssistantFinal, Text: "完成"}, nil
+		return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Completed":true}`}, nil
 	}
 	if ok, err := job.Run(t.Context()); ok || err == nil || calls != 4 || store.cursor != 0 || len(store.tree) != 0 {
 		t.Fatal("超出快照容量未回滚", err, calls)
