@@ -28,11 +28,25 @@ sequenceDiagram
     R->>W: Finish(Reply, Memories)
 ```
 
-第一次 `Prepare` 组装当前问题和可用工具。第二次还包含模型发出的调用和工具返回的 `391`。模型可以继续请求工具，也可以直接回复。Runtime 在最终回复提交后将文本返回给 CLI，并在退出本轮时释放会话锁。
+第一次 `Prepare` 组装当前问题、可用工具和本轮的输出 Schema。每次请求在选择历史前计算 Schema 的输入开销。第二次还包含模型发出的调用和工具返回的 `391`。模型可以继续请求工具，也可以直接回复。Runtime 在最终回复提交后将文本返回给 CLI，并在退出本轮时释放会话锁。
+
+## 模型兼容性检查
+
+所有任务都通过 `response_format.type=json_schema` 和 `strict=true` 指定最终正文结构。Chat 和 DreamRun 同时发送工具定义及 `tool_choice=auto`。收到 `tool_calls` 时执行原有工具流程，收到 `stop` 时才校验正文。
+
+线上兼容性测试使用合成数据，会调用真实模型并产生费用。配置好聊天模型后，将 `GONVERSATIN_TEST_DATABASE_URL` 指向独立测试库。单独执行以下检查。
+
+```powershell
+$env:GONVERSATIN_TEST_QWEN = "1"
+try { go test -count=1 -run '^TestQwenCompatibility$' -v ./internal/chat }
+finally { Remove-Item Env:GONVERSATIN_TEST_QWEN }
+```
+
+手动检查时也应使用独立测试库和合成数据。先发送问候，再要求调用乘法工具，核对工具调用记录和回执后的最终正文。随后测试逐轮概要以及编辑快照后的完成信号。HTTP 200 不能证明模型遵守协议。若工具调用被跳过、输出出现代码围栏或供应商拒绝组合参数，请暂停上线并核对模型兼容性。引擎不会移除 Schema 或另调模型修复正文。
 
 ## 最终输出
 
-Chat Run 在同一次最终推理中生成 `Reply` 和字符串数组 `Memories`。仅回复正文进入聊天历史和 stdout。空数组表示没有新记忆。若可提取有效回复，但记忆字段缺失或有不合规项，则保留回复、跳过整批记忆并在 stderr 报告异常。无法解析回复或输出被截断时终止，避免暴露内部数据。工具不会自动重跑。
+CLI 和 Web 从 `RunChat` 入口启用记忆采集。权限由入口决定，未授权来源默认禁采。聊天协议 `chat_final` 要求在同一次最终推理中生成 `Reply` 和字符串数组 `Memories`。仅回复正文进入聊天历史和 stdout。空数组表示没有新记忆。若可提取有效回复，但记忆字段缺失或有不合规项，则保留回复、跳过整批记忆并在 CLI 的 stderr 或 Web 服务日志中报告异常。出现未知字段、重复 `Reply`、无法解析的回复或截断时终止，避免暴露内部数据。工具不会自动重跑。
 
 ## 停止条件
 

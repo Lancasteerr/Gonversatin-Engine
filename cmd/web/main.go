@@ -58,6 +58,10 @@ func run(ctx context.Context, addr string) error {
 func serve(parent context.Context, listener net.Listener, app *chat.App, schedule dreaming.Schedule) error {
 	ctx, stop := context.WithCancel(parent)
 	defer stop()
+	// 仅记录采集降级，不把用户输入、回复或原始记忆写入服务日志。
+	if app.Agent.CaptureFailed == nil {
+		app.Agent.CaptureFailed = func() { log.Print("记忆采集异常，已跳过本轮记忆") }
+	}
 	server := &http.Server{
 		Handler:           web.New(ctx, app),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,

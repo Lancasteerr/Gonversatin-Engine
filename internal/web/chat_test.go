@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"gonversatin/internal/conversation"
+	"gonversatin/internal/modeloutput"
 	"gonversatin/internal/postgres"
 	"gonversatin/internal/runtime"
 )
@@ -95,8 +96,8 @@ func TestChatLifetime(t *testing.T) {
 
 func TestChatErrors(t *testing.T) {
 	for err, status := range map[error]int{
-		conversation.ErrSchemaUnsupported: 502,
-		postgres.ErrConversationBusy:      409, postgres.ErrConversationMissing: 404,
+		conversation.ErrSchemaUnsupported: 502, modeloutput.ErrInvalid: 502,
+		postgres.ErrConversationBusy: 409, postgres.ErrConversationMissing: 404,
 		context.Canceled: 503, context.DeadlineExceeded: 504, errors.New("private"): 500,
 	} {
 		h := chatHandler(t.Context(), runtime.DefaultLimits(), func(context.Context, int64) (int64, error) {

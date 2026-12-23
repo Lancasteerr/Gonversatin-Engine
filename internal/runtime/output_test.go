@@ -50,10 +50,16 @@ func TestOnlyChatCanCapture(t *testing.T) {
 
 // 从恰好可用的窗口减去一个单位，确认协议在历史裁剪前已经计入必需输入。
 func TestChatSchemaBudget(t *testing.T) {
-	limit := conversation.ModelRequest{Messages: []conversation.Message{{Text: "\n" + finalPrompt}, {Text: "问题"}}, OutputSchema: chatOutput.schema()}.EstimatedTokens()
+	limit := conversation.ModelRequest{
+		Messages:     []conversation.Message{{Text: "\n" + finalPrompt}, {Text: "问题"}},
+		OutputSchema: chatOutput.schema(),
+	}.EstimatedTokens()
 	for _, delta := range []int{0, -1} {
 		j := &testJournal{}
-		r := Runtime{Context: workingcontext.Manager{Store: j, Budget: workingcontext.Budget{ContextWindowTokens: limit + 100 + delta, OutputTokens: 100, SummaryOutputTokens: 100}}, Tools: toolsFunc(nil), MaxSteps: 1, RunTimeout: time.Second, ToolTimeout: time.Second,
+		budget := workingcontext.Budget{ContextWindowTokens: limit + 100 + delta, OutputTokens: 100, SummaryOutputTokens: 100}
+		r := Runtime{
+			Context: workingcontext.Manager{Store: j, Budget: budget},
+			Tools:   toolsFunc(nil), MaxSteps: 1, RunTimeout: time.Second, ToolTimeout: time.Second,
 			Model: modelFunc(func(_ context.Context, req conversation.ModelRequest) (conversation.Message, error) {
 				if delta < 0 || req.EstimatedTokens() != limit {
 					t.Fatal("预算边界错误")
@@ -71,7 +77,9 @@ func TestChatSchemaBudget(t *testing.T) {
 func TestBadFinalAfterTools(t *testing.T) {
 	j := &testJournal{}
 	steps, executions := 0, 0
-	r := Runtime{Context: workingcontext.Manager{Store: j, Budget: workingcontext.DefaultBudget()}, MaxSteps: 4, RunTimeout: time.Second, ToolTimeout: time.Second,
+	r := Runtime{
+		Context:  workingcontext.Manager{Store: j, Budget: workingcontext.DefaultBudget()},
+		MaxSteps: 4, RunTimeout: time.Second, ToolTimeout: time.Second,
 		Model: modelFunc(func(_ context.Context, req conversation.ModelRequest) (conversation.Message, error) {
 			steps++
 			if req.OutputSchema == nil || req.OutputSchema.Name != "chat_final" {

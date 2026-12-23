@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -20,6 +21,50 @@ import (
 	"gonversatin/internal/testdb"
 )
 
+// modelRequest 仅解码跨任务检查所需的协议字段。
+type modelRequest struct {
+	Messages []struct{ Content string }
+	Tools    []json.RawMessage
+	Format   struct {
+		Type   string
+		Output struct {
+			Name   string
+			Strict bool
+			Schema struct {
+				Properties map[string]json.RawMessage
+				Required   []string
+				Additional *bool `json:"additionalProperties"`
+			}
+		} `json:"json_schema"`
+	} `json:"response_format"`
+}
+
+func (body modelRequest) validSchema(t *testing.T) bool {
+	t.Helper()
+	// 按线上协议分流，验证并发聊天、摘要、快照推理不会互相覆盖定义。
+	out := body.Format.Output
+	expected := map[string]struct {
+		keys  []string
+		tools int
+	}{
+		"short_term":  {[]string{"Summaries"}, 0},
+		"dream_final": {[]string{"Completed"}, 3},
+		"chat_final":  {[]string{"Reply", "Memories"}, 1},
+	}
+	want, ok := expected[out.Name]
+	if !ok || body.Format.Type != "json_schema" || !out.Strict || out.Schema.Additional == nil || *out.Schema.Additional ||
+		len(body.Tools) != want.tools || len(out.Schema.Properties) != len(want.keys) || len(out.Schema.Required) != len(want.keys) {
+		t.Errorf("模型请求未使用预期的严格协议: %s", out.Name)
+		return false
+	}
+	for _, key := range want.keys {
+		if out.Schema.Properties[key] == nil || !slices.Contains(out.Schema.Required, key) {
+			t.Errorf("%s 缺少必填键 %s", out.Name, key)
+		}
+	}
+	return true
+}
+
 // 使用本地模型端点和独立数据库，同时覆盖真实 Qwen 协议、HTTP 路由和两项自动发布。
 func TestWebDreaming(t *testing.T) {
 	dsn, db := testdb.Open(t, "", "")
@@ -27,15 +72,19 @@ func TestWebDreaming(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	var attempts atomic.Int32
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ Messages []struct{ Content string } }
+		var body modelRequest
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) < 2 {
 			t.Errorf("模型请求不完整: %v", err)
 			w.WriteHeader(400)
 			return
 		}
 		reply := `{"Reply":"收到","Memories":[]}`
-		switch {
-		case strings.Contains(body.Messages[0].Content, "逐轮短期概要"):
+		if !body.validSchema(t) {
+			w.WriteHeader(400)
+			return
+		}
+		switch body.Format.Output.Name {
+		case "short_term":
 			var turns []map[string]string
 			if err := json.Unmarshal([]byte(body.Messages[1].Content), &turns); err != nil {
 				t.Error(err)
@@ -48,7 +97,7 @@ func TestWebDreaming(t *testing.T) {
 			}
 			data, _ := json.Marshal(map[string]any{"Summaries": items})
 			reply = string(data)
-		case strings.Contains(body.Messages[0].Content, "跨会话的用户快照"):
+		case "dream_final":
 			switch attempts.Add(1) {
 			case 1:
 				// 首次整理失败，下一轮仍应读取同一条记忆。
@@ -66,8 +115,10 @@ func TestWebDreaming(t *testing.T) {
 				return
 			}
 			reply = `{"Completed":true}`
-		case body.Messages[len(body.Messages)-1].Content == "使用 Go":
-			reply = `{"Reply":"收到","Memories":["使用 Go"]}`
+		case "chat_final":
+			if body.Messages[len(body.Messages)-1].Content == "使用 Go" {
+				reply = `{"Reply":"收到","Memories":["使用 Go"]}`
+			}
 		}
 		fmt.Fprintf(w, `{"choices":[{"message":{"role":"assistant","content":%q},"finish_reason":"stop"}]}`, reply)
 	}))

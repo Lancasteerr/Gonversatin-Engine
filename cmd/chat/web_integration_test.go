@@ -19,11 +19,22 @@ import (
 func TestCLIToWeb(t *testing.T) {
 	dsn, _ := testdb.Open(t, "", "")
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ Messages []struct{ Content string } }
+		var body struct {
+			Messages []struct{ Content string }
+			Format   struct {
+				Schema struct {
+					Name   string
+					Strict bool
+				} `json:"json_schema"`
+			} `json:"response_format"`
+		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 			w.WriteHeader(400)
 			return
+		}
+		if body.Format.Schema.Name != "chat_final" || !body.Format.Schema.Strict {
+			t.Error("CLI 和 Web 均须显式选择严格聊天协议")
 		}
 		reply := "CLI回复"
 		if len(body.Messages) > 0 && body.Messages[len(body.Messages)-1].Content == "继续" {

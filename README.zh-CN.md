@@ -6,7 +6,9 @@
 
 ## 快速开始
 
-准备 Go 1.25+、PostgreSQL 和支持工具调用的 Qwen 模型。在项目根目录运行 `Copy-Item .env.example .env`，填写 `DATABASE_URL`、`QWEN_BASE_URL` 和 `DASHSCOPE_API_KEY`。基础地址以 `/compatible-mode/v1` 结尾。`QWEN_MODEL` 默认为 `qwen4-max`。
+准备 Go 1.25+、PostgreSQL 和能同时使用工具调用和严格 JSON Schema 的 Qwen 模型。在项目根目录运行 `Copy-Item .env.example .env`，填写 `DATABASE_URL`、`QWEN_BASE_URL` 和 `DASHSCOPE_API_KEY`。基础地址以 `/compatible-mode/v1` 结尾。`QWEN_MODEL` 默认为 `qwen4-max`。
+
+上线前请按[模型兼容性检查](docs/zh-CN/runtime/agent-loop.md#模型兼容性检查)验证实际端点。部分 `qwen4-max` 请求带工具时会在 JSON 后附加代码围栏，导致聊天或快照整理失败。引擎会报告错误并保留严格约束。
 
 进程环境变量优先于当前目录的 `.env`，未配置的项使用代码默认值。为 `psql` 单独设置同一数据库的 `$env:DATABASE_URL`。按顺序执行尚未应用的迁移。
 

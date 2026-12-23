@@ -6,7 +6,9 @@ A Go conversation engine. Each CLI invocation accepts one prompt and calls Qwen 
 
 ## Quick start
 
-Use Go 1.25+, PostgreSQL and a Qwen model with tool calling. From the project root, run `Copy-Item .env.example .env` and fill in `DATABASE_URL`, `QWEN_BASE_URL` and `DASHSCOPE_API_KEY`. The base URL ends in `/compatible-mode/v1`. `QWEN_MODEL` defaults to `qwen4-max`.
+Use Go 1.25+, PostgreSQL and a Qwen model that supports tool calling and strict JSON Schema together. From the project root, run `Copy-Item .env.example .env` and fill in `DATABASE_URL`, `QWEN_BASE_URL` and `DASHSCOPE_API_KEY`. The base URL ends in `/compatible-mode/v1`. `QWEN_MODEL` defaults to `qwen4-max`.
+
+[Check the configured endpoint](docs/en/runtime/agent-loop.md#model-compatibility-check) before deployment. Some `qwen4-max` responses with tools enabled contain a trailing Markdown fence. The engine rejects these responses, which can prevent chat and snapshot publication.
 
 Process environment variables take precedence over the current directory’s `.env`, followed by built-in defaults. Set `$env:DATABASE_URL` separately for `psql` to point to the same database. Apply pending migrations in order.
 

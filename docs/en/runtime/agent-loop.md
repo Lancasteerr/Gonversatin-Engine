@@ -28,11 +28,25 @@ sequenceDiagram
     R->>W: Finish(Reply, Memories)
 ```
 
-The first `Prepare` includes the prompt and available tools. The second also includes the model’s call and the tool result, `391`. The model can request more tools or answer directly. The runtime commits the final answer before returning its text to the CLI. The conversation lock is released as the run exits.
+The first `Prepare` includes the prompt, available tools and output schema. Every request accounts for the schema before selecting history. The second also includes the model’s call and the tool result, `391`. The model can request more tools or answer directly. The runtime commits the final answer before returning its text to the CLI. The conversation lock is released as the run exits.
+
+## Model compatibility check
+
+All tasks set `response_format.type=json_schema` and `strict=true`. Chat and DreamRun also send tools and `tool_choice=auto`. The engine dispatches tools on `tool_calls` and checks final content on `stop`.
+
+The opt-in check uses synthetic data, calls the configured model and incurs API charges. Set `GONVERSATIN_TEST_DATABASE_URL` to a dedicated test database and configure the model as for Chat. Run the check separately from the regular suite.
+
+```powershell
+$env:GONVERSATIN_TEST_QWEN = "1"
+try { go test -count=1 -run '^TestQwenCompatibility$' -v ./internal/chat }
+finally { Remove-Item Env:GONVERSATIN_TEST_QWEN }
+```
+
+For a manual check, use synthetic data in an isolated test database. Send a greeting, then request a multiplication and check the tool call, receipt and final reply. Verify summaries and snapshot completion after an edit. HTTP 200 alone does not show that the model enforced the schema. Hold deployment if the endpoint skips requested tools, adds code fences or rejects the combination. The engine never drops the schema or calls the model again to repair output.
 
 ## Final output
 
-The last inference produces `Reply` and a string array, `Memories`. Only the reply reaches chat history and stdout. An empty array is valid. If memories are missing or invalid, chat keeps the valid reply, discards the whole batch and reports the issue to stderr. A truncated response or unreadable reply stops the run without exposing internal data. Tools are never replayed automatically.
+CLI and Web enable memory capture through `RunChat`. Other sources default to no capture. The `chat_final` schema requires `Reply` and a string array, `Memories`. Only the reply reaches chat history and stdout. An empty array is valid. If memories are missing or invalid, chat keeps the valid reply, discards the whole batch and reports the issue to CLI stderr or the Web service log. A duplicate `Reply`, unknown field, truncated response or unreadable reply stops the run without exposing internal data. Tools are never replayed automatically.
 
 ## Stopping conditions
 
