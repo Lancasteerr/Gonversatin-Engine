@@ -16,7 +16,8 @@ func TestRequestEndsWithRuntimeContextAfterToolReceipt(t *testing.T) {
 		},
 		RuntimeContext: "运行时参考时间 2026-12-07 10:00 +0800",
 	}
-	request, err := makeRequest("test", input)
+	client := Client{model: "test"}
+	request, err := client.makeRequest(input)
 	if err != nil {
 		t.Fatal(err)
 	}

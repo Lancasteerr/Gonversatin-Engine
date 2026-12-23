@@ -44,7 +44,7 @@ func FromSettings(lookup settings.Lookup) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	model, err := qwen.New(cfg.qwenBaseURL, cfg.qwenAPIKey, cfg.qwenModel)
+	model, err := qwen.New(cfg.qwenBaseURL, cfg.qwenAPIKey, cfg.qwenModel, cfg.qwenThinking)
 	if err != nil {
 		return nil, err
 	}

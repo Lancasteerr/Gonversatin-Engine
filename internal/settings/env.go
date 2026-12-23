@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"gonversatin/internal/qwen"
+
 	"github.com/joho/godotenv"
 )
 
@@ -34,10 +36,11 @@ func Read(path string, lookupEnv Lookup) (Lookup, error) {
 }
 
 type Services struct {
-	DatabaseURL string
-	QwenBaseURL string
-	QwenAPIKey  string
-	QwenModel   string
+	DatabaseURL  string
+	QwenBaseURL  string
+	QwenAPIKey   string
+	QwenModel    string
+	QwenThinking qwen.Thinking
 }
 
 func LoadServices(lookup Lookup) (Services, error) {
@@ -57,6 +60,23 @@ func LoadServices(lookup Lookup) (Services, error) {
 	out.QwenModel, _ = lookup("QWEN_MODEL")
 	if out.QwenModel == "" {
 		out.QwenModel = "qwen4-max"
+	}
+	// 通过同一入口配置聊天、短期概要和快照整理，关闭思考时忽略强度。
+	enabled, err := Bool(lookup, "QWEN_ENABLE_THINKING", true)
+	if err != nil {
+		return out, err
+	}
+	if enabled {
+		effort, _ := lookup("QWEN_REASONING_EFFORT")
+		effort = strings.ToLower(strings.TrimSpace(effort))
+		switch effort {
+		case "":
+			effort = "low"
+		case "minimal", "low", "medium", "high", "xhigh", "max":
+		default:
+			return out, errors.New("QWEN_REASONING_EFFORT 必须是 minimal、low、medium、high、xhigh 或 max")
+		}
+		out.QwenThinking = qwen.Thinking{Enabled: true, Effort: effort}
 	}
 	return out, nil
 }

@@ -3,6 +3,7 @@ package chat
 import (
 	"time"
 
+	"gonversatin/internal/qwen"
 	"gonversatin/internal/settings"
 	"gonversatin/internal/workingcontext"
 )
@@ -12,6 +13,7 @@ type config struct {
 	qwenBaseURL      string
 	qwenAPIKey       string
 	qwenModel        string
+	qwenThinking     qwen.Thinking
 	budget           workingcontext.Budget
 	runtimeLocation  *time.Location
 	snapshotLocation *time.Location
@@ -26,6 +28,7 @@ func parseConfig(lookup settings.Lookup) (config, error) {
 	cfg := config{
 		databaseURL: services.DatabaseURL, qwenBaseURL: services.QwenBaseURL,
 		qwenAPIKey: services.QwenAPIKey, qwenModel: services.QwenModel,
+		qwenThinking: services.QwenThinking,
 	}
 	if cfg.budget, err = settings.Budget(lookup); err != nil {
 		return cfg, err

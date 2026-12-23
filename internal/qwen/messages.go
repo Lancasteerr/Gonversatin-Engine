@@ -16,6 +16,7 @@ type chatRequest struct {
 	Tools               []chatTool      `json:"tools,omitempty"`
 	ToolChoice          string          `json:"tool_choice,omitempty"`
 	EnableThinking      bool            `json:"enable_thinking"`
+	ReasoningEffort     string          `json:"reasoning_effort,omitempty"`
 	Stream              bool            `json:"stream"`
 	MaxCompletionTokens int             `json:"max_completion_tokens"`
 }
@@ -44,10 +45,15 @@ type toolFunction struct {
 }
 
 // makeRequest 只发送 Qwen 需要的角色和字段，内部序号与 pending 状态留在存储层。
-func makeRequest(model string, input conversation.ModelRequest) (chatRequest, error) {
+func (c *Client) makeRequest(input conversation.ModelRequest) (chatRequest, error) {
 	request := chatRequest{
-		Model: model, MaxCompletionTokens: input.MaxOutputTokens,
-		Messages: make([]chatMessage, 0, len(input.Messages)),
+		Model: c.model, MaxCompletionTokens: input.MaxOutputTokens,
+		EnableThinking: c.thinking.Enabled,
+		Messages:       make([]chatMessage, 0, len(input.Messages)),
+	}
+	// 关闭思考时不发送 reasoning_effort，避免服务端按强度重新启用思考。
+	if c.thinking.Enabled {
+		request.ReasoningEffort = c.thinking.Effort
 	}
 	// 所有生产任务都必须声明协议，缺失时禁止退回自由文本。
 	format, err := makeFormat(input.OutputSchema)

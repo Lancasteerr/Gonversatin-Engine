@@ -16,15 +16,22 @@ import (
 
 const maxResponseBytes = 8 << 20
 
+// Thinking 在客户端创建时确定，整轮请求及工具回执后的推理共用同一配置。
+type Thinking struct {
+	Enabled bool
+	Effort  string
+}
+
 // Client 只实现 Qwen 的非流式 Chat Completions 协议。
 type Client struct {
 	endpoint string
 	apiKey   string
 	model    string
+	thinking Thinking
 	client   *http.Client
 }
 
-func New(baseURL, apiKey, model string) (*Client, error) {
+func New(baseURL, apiKey, model string, thinking Thinking) (*Client, error) {
 	base, err := url.Parse(baseURL)
 	if err != nil || base.Host == "" || (base.Scheme != "https" && base.Scheme != "http") ||
 		base.User != nil || base.RawQuery != "" || base.Fragment != "" {
@@ -35,14 +42,14 @@ func New(baseURL, apiKey, model string) (*Client, error) {
 	}
 	base.Path = strings.TrimRight(base.Path, "/") + "/chat/completions"
 	return &Client{
-		endpoint: base.String(), apiKey: apiKey, model: model,
+		endpoint: base.String(), apiKey: apiKey, model: model, thinking: thinking,
 		// 避免把带鉴权的模型请求隐式转给其他地址。
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}, nil
 }
 
 func (c *Client) Complete(ctx context.Context, input conversation.ModelRequest) (conversation.Message, error) {
-	payload, err := makeRequest(c.model, input)
+	payload, err := c.makeRequest(input)
 	if err != nil {
 		return conversation.Message{}, err
 	}

@@ -67,7 +67,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	model, err := qwen.New(cfg.QwenBaseURL, cfg.QwenAPIKey, cfg.QwenModel)
+	model, err := qwen.New(cfg.QwenBaseURL, cfg.QwenAPIKey, cfg.QwenModel, cfg.QwenThinking)
 	if err != nil {
 		return err
 	}

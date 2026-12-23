@@ -27,6 +27,9 @@ func TestStrictOutputRequest(t *testing.T) {
 				t.Error(err)
 				return
 			}
+			if string(body["enable_thinking"]) != "false" || body["reasoning_effort"] != nil {
+				t.Error("关闭思考时必须显式发送 false 并省略推理强度")
+			}
 			want := `{"type":"json_schema","json_schema":{"name":"test_output","strict":true,"schema":{"type":"object","additionalProperties":false}}}`
 			if string(body["response_format"]) != want || (body["tools"] != nil) != withTools || (string(body["tool_choice"]) == `"auto"`) != withTools {
 				t.Errorf("输出协议或工具不匹配: %s", body)
@@ -34,7 +37,7 @@ func TestStrictOutputRequest(t *testing.T) {
 			io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}]}`)
 		}))
 		defer server.Close()
-		client, err := New(server.URL, "test", "test")
+		client, err := New(server.URL, "test", "test", Thinking{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,11 +48,12 @@ func TestStrictOutputRequest(t *testing.T) {
 }
 
 func TestInvalidOutputSchema(t *testing.T) {
-	if _, err := makeRequest("test", conversation.ModelRequest{}); err == nil {
+	client := Client{model: "test"}
+	if _, err := client.makeRequest(conversation.ModelRequest{}); err == nil {
 		t.Fatal("缺少输出协议时不应发送请求")
 	}
 	for _, s := range []string{"", "null", "[]", `{"type":"string"}`, "{"} {
-		if _, err := makeRequest("test", conversation.ModelRequest{OutputSchema: &conversation.OutputSchema{Name: "test", Schema: json.RawMessage(s)}}); err == nil {
+		if _, err := client.makeRequest(conversation.ModelRequest{OutputSchema: &conversation.OutputSchema{Name: "test", Schema: json.RawMessage(s)}}); err == nil {
 			t.Errorf("错误地接受了 %q", s)
 		}
 	}

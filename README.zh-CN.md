@@ -8,7 +8,7 @@
 
 准备 Go 1.25+、PostgreSQL 和能同时使用工具调用和严格 JSON Schema 的 Qwen 模型。在项目根目录运行 `Copy-Item .env.example .env`，填写 `DATABASE_URL`、`QWEN_BASE_URL` 和 `DASHSCOPE_API_KEY`。基础地址以 `/compatible-mode/v1` 结尾。`QWEN_MODEL` 默认为 `qwen4-max`。
 
-上线前请按[模型兼容性检查](docs/zh-CN/runtime/agent-loop.md#模型兼容性检查)验证实际端点。部分 `qwen4-max` 请求带工具时会在 JSON 后附加代码围栏，导致聊天或快照整理失败。引擎会报告错误并保留严格约束。
+上线前请按[模型兼容性检查](docs/zh-CN/runtime/agent-loop.md#模型兼容性检查)验证实际端点。默认开启低强度思考。实测关闭思考时，`qwen4-max` 在带工具的请求中可能跳过工具或在 JSON 后附加代码围栏，导致聊天或快照整理失败。
 
 进程环境变量优先于当前目录的 `.env`，未配置的项使用代码默认值。为 `psql` 单独设置同一数据库的 `$env:DATABASE_URL`。按顺序执行尚未应用的迁移。
 
@@ -47,15 +47,19 @@ go run ./cmd/dreaming --job short-term
 go run ./cmd/dreaming --job snapshot
 ```
 
-## 上下文配置
+## 模型和上下文配置
 
 | 环境变量 | 默认值 |
 | --- | ---: |
+| `QWEN_ENABLE_THINKING` | `true` |
+| `QWEN_REASONING_EFFORT` | `low` |
 | `QWEN_CONTEXT_WINDOW` | 32768 |
 | `QWEN_MAX_OUTPUT_TOKENS` | 2048 |
 | `CONTEXT_RUNTIME_CONTEXT_ENABLED` | false |
 | `CONTEXT_TIMEZONE` | UTC |
 | `CONTEXT_SUMMARY_OUTPUT_TOKENS` | 1024 |
+
+聊天、短期概要和快照整理共用思考配置。`QWEN_REASONING_EFFORT` 可选 `minimal`、`low`、`medium`、`high`、`xhigh`、`max`，实际档位取决于模型。设置 `QWEN_ENABLE_THINKING=false` 时忽略强度并省略请求中的 `reasoning_effort`。修改配置后重启常驻进程。
 
 [上下文预算](docs/zh-CN/context/context-budget.md)按模型窗口分配。近期原文最多占 30%，概要占 20% 并可使用原文余量。聊天始终启用记忆，CLI 的 stderr 输出预算、临时概要统计和耗时。
 

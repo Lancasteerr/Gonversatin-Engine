@@ -33,7 +33,7 @@ func TestChatCompletions(t *testing.T) {
 		requests <- payload
 	}))
 	defer server.Close()
-	client, err := New(server.URL+"/compatible-mode/v1", "test-key", "qwen4-max")
+	client, err := New(server.URL+"/compatible-mode/v1", "test-key", "qwen4-max", Thinking{Enabled: true, Effort: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,10 @@ func TestChatCompletions(t *testing.T) {
 		t.Fatalf("截断响应应报错，得到 %v", err)
 	}
 	first, second := <-requests, <-requests
-	if first.Model != "qwen4-max" || first.EnableThinking || first.Stream || first.ToolChoice != "auto" || first.MaxCompletionTokens != 256 {
+	if !first.EnableThinking || first.ReasoningEffort != "low" || !second.EnableThinking || second.ReasoningEffort != "low" {
+		t.Fatal("工具回执前后都应使用低强度思考")
+	}
+	if first.Model != "qwen4-max" || first.Stream || first.ToolChoice != "auto" || first.MaxCompletionTokens != 256 {
 		t.Fatalf("模型配置不正确: %+v", first)
 	}
 	if got := second.Messages[2]; got.Role != "tool" || got.ToolCallID != "call-a" || got.Content == nil ||

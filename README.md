@@ -8,7 +8,7 @@ A Go conversation engine. Each CLI invocation accepts one prompt and calls Qwen 
 
 Use Go 1.25+, PostgreSQL and a Qwen model that supports tool calling and strict JSON Schema together. From the project root, run `Copy-Item .env.example .env` and fill in `DATABASE_URL`, `QWEN_BASE_URL` and `DASHSCOPE_API_KEY`. The base URL ends in `/compatible-mode/v1`. `QWEN_MODEL` defaults to `qwen4-max`.
 
-[Check the configured endpoint](docs/en/runtime/agent-loop.md#model-compatibility-check) before deployment. Some `qwen4-max` responses with tools enabled contain a trailing Markdown fence. The engine rejects these responses, which can prevent chat and snapshot publication.
+[Check the configured endpoint](docs/en/runtime/agent-loop.md#model-compatibility-check) before deployment. Thinking defaults to low effort. With thinking disabled, `qwen4-max` may skip tools or append a Markdown fence to JSON, causing chat or snapshot publication to fail.
 
 Process environment variables take precedence over the current directory’s `.env`, followed by built-in defaults. Set `$env:DATABASE_URL` separately for `psql` to point to the same database. Apply pending migrations in order.
 
@@ -41,15 +41,19 @@ go run ./cmd/dreaming --job short-term
 go run ./cmd/dreaming --job snapshot
 ```
 
-## Context settings
+## Model and context settings
 
 | Environment variable | Default |
 | --- | ---: |
+| `QWEN_ENABLE_THINKING` | `true` |
+| `QWEN_REASONING_EFFORT` | `low` |
 | `QWEN_CONTEXT_WINDOW` | 32768 |
 | `QWEN_MAX_OUTPUT_TOKENS` | 2048 |
 | `CONTEXT_RUNTIME_CONTEXT_ENABLED` | false |
 | `CONTEXT_TIMEZONE` | UTC |
 | `CONTEXT_SUMMARY_OUTPUT_TOKENS` | 1024 |
+
+Chat, summaries and snapshot jobs share these thinking settings. `QWEN_REASONING_EFFORT` accepts `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. The effective levels depend on the model. Setting `QWEN_ENABLE_THINKING=false` disables thinking and omits `reasoning_effort` from requests. Restart long-running processes after changing these settings.
 
 [Context budget](docs/en/context/context-budget.md) allocates up to 30% of the model window to raw history and 20% plus unused raw space to summaries. Chat always uses memory and logs budget usage, provisional summary statistics and timing to stderr.
 
