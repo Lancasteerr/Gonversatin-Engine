@@ -9,6 +9,10 @@ func (request ModelRequest) EstimatedTokens() int {
 	if request.RuntimeContext != "" {
 		tokens += Message{Text: request.RuntimeContext}.EstimatedTokens()
 	}
+	// 为输出格式的字段名和严格模式等封装预留空间，不改变单条事件的开销。
+	if schema := request.OutputSchema; schema != nil {
+		tokens += 96 + len(schema.Name) + len(schema.Schema)
+	}
 	for _, tool := range request.Tools {
 		tokens += 24 + len(tool.Name) + len(tool.Description) + len(tool.Parameters)
 	}

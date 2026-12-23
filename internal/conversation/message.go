@@ -68,7 +68,15 @@ type ToolDefinition struct {
 	Parameters  json.RawMessage `json:"parameters"`
 }
 
+// OutputSchema 由任务提供，描述最终正文，不限制工具调用的中间消息。
+// 同一任务可跨请求复用只读定义，Schema 使用紧凑的 JSON 对象。
+type OutputSchema struct {
+	Name   string
+	Schema json.RawMessage
+}
+
 type ModelRequest struct {
+	OutputSchema    *OutputSchema
 	Messages        []Message
 	Tools           []ToolDefinition
 	MaxOutputTokens int
