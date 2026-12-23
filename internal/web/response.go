@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"gonversatin/internal/conversation"
+	"gonversatin/internal/modeloutput"
 	"gonversatin/internal/postgres"
 )
 
@@ -28,6 +29,8 @@ func fail(w http.ResponseWriter, status int, message string, id int64) {
 // 调用失败时可能已提交部分消息，客户端可按已解析出的会话 ID 查询历史。
 func operationError(w http.ResponseWriter, err error, id int64) {
 	switch {
+	case errors.Is(err, modeloutput.ErrInvalid):
+		fail(w, http.StatusBadGateway, modeloutput.ErrInvalid.Error(), id)
 	case errors.Is(err, conversation.ErrSchemaUnsupported):
 		fail(w, http.StatusBadGateway, conversation.ErrSchemaUnsupported.Error(), id)
 	case errors.Is(err, postgres.ErrConversationBusy):

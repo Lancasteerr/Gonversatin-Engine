@@ -114,7 +114,7 @@ func TestRunCommitsBatchBeforeDispatch(t *testing.T) {
 					return conversation.ToolResult{Status: conversation.Succeeded, Content: "完成"}
 				}),
 			}
-			answer, err := r.Run(t.Context(), 1, "测试")
+			answer, err := r.RunChat(t.Context(), 1, "测试")
 			wantSuccess := tc.failKind == "" && tc.maxSteps == 2
 			if !reflect.DeepEqual(executed, tc.want) || (err == nil) != wantSuccess || wantSuccess && (answer != "完成" || len(journal.memories) != 1 || journal.messages[len(journal.messages)-1].Text != "完成") {
 				t.Fatalf("执行=%v, 回答=%q, 错误=%v", executed, answer, err)
@@ -136,7 +136,7 @@ func TestDirectAnswer(t *testing.T) {
 			return conversation.ToolResult{}
 		}),
 	}
-	answer, err := r.Run(t.Context(), 1, "用户消息")
+	answer, err := r.RunChat(t.Context(), 1, "用户消息")
 	if err != nil || answer != "直接回答" || len(journal.messages) != 2 || journal.messages[1].Kind != conversation.AssistantFinal {
 		t.Fatalf("最终回复必须先落库: %q, %v", answer, err)
 	}
@@ -164,7 +164,7 @@ func TestToolTimeoutIsRecordedAsUnconfirmed(t *testing.T) {
 			return conversation.ToolResult{Status: conversation.Unconfirmed, Content: "等待超时，执行结果未确认"}
 		}),
 	}
-	if _, err := r.Run(t.Context(), 1, "测试超时"); err != nil || steps != 2 || len(journal.messages) != 4 {
+	if _, err := r.RunChat(t.Context(), 1, "测试超时"); err != nil || steps != 2 || len(journal.messages) != 4 {
 		t.Fatalf("应保存超时回执并继续推理，调用=%d，错误=%v", steps, err)
 	}
 }
@@ -185,7 +185,7 @@ func TestOversizedToolResultStopsBeforeNextModelCall(t *testing.T) {
 			return conversation.ToolResult{Status: conversation.Succeeded, Content: content}
 		}),
 	}
-	_, err := r.Run(t.Context(), 1, "测试大回执")
+	_, err := r.RunChat(t.Context(), 1, "测试大回执")
 	if !errors.Is(err, workingcontext.ErrBudgetExceeded) || steps != 1 || len(journal.messages) != 3 ||
 		journal.messages[2].Receipt == nil || journal.messages[2].Receipt.Content != content {
 		t.Fatalf("超限后应保留完整回执并终止，调用=%d，错误=%v", steps, err)
@@ -205,7 +205,7 @@ func TestBadMemoriesKeepReply(t *testing.T) {
 			}
 			return conversation.Message{Kind: conversation.AssistantFinal, Text: `{"Reply":"收到","Memories":["私密",1]}`}, nil
 		})}
-	reply, err := r.Run(t.Context(), 1, "测试")
+	reply, err := r.RunChat(t.Context(), 1, "测试")
 	if err != nil || reply != "收到" || calls != 1 || failures != 1 || len(j.memories) != 0 || len(j.messages) != 2 || j.messages[1].Text != reply {
 		t.Fatalf("采集降级失败 %v", err)
 	}

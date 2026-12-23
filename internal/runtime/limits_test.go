@@ -17,7 +17,7 @@ func TestLimitedRuntimeRejectsPromptBeforeWriting(t *testing.T) {
 		Context: workingcontext.Manager{Store: journal, Budget: workingcontext.DefaultBudget()},
 		Limits:  Limits{InputBytes: 8}, RunTimeout: time.Second, ToolTimeout: time.Second, MaxSteps: 2,
 	}
-	if _, err := r.Run(t.Context(), 1, "超过限额"); !errors.Is(err, ErrInputTooLarge) || len(journal.messages) != 0 {
+	if _, err := r.RunChat(t.Context(), 1, "超过限额"); !errors.Is(err, ErrInputTooLarge) || len(journal.messages) != 0 {
 		t.Fatalf("超限输入应拒绝在追加前: %v", err)
 	}
 }
@@ -44,7 +44,7 @@ func TestCappedToolReceiptPreservesExecutionStatus(t *testing.T) {
 			return conversation.ToolResult{Status: conversation.Succeeded, Content: strings.Repeat("大", 100)}
 		}),
 	}
-	if _, err := r.Run(t.Context(), 1, "执行"); err != nil || calls != 2 {
+	if _, err := r.RunChat(t.Context(), 1, "执行"); err != nil || calls != 2 {
 		t.Fatalf("有界错误回执应允许后续推理: %v %d", err, calls)
 	}
 }

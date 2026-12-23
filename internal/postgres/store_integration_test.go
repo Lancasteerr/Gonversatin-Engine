@@ -71,7 +71,7 @@ func TestPostgresRunRecovery(t *testing.T) {
 		if _, err := w.Append(ctx, conversation.Message{Kind: conversation.User, Text: "新一轮"}); err != nil {
 			return err
 		}
-		request, err := w.Prepare(ctx, nil)
+		request, err := w.Prepare(ctx, nil, nil)
 		if err != nil {
 			return err
 		}

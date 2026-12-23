@@ -34,7 +34,7 @@ func TestCrossSessionDream(t *testing.T) {
 		}
 		agent := runtime.Runtime{Context: workingcontext.Manager{Store: store, Budget: workingcontext.DefaultBudget()},
 			Model: model, Tools: tools.NewRegistry(), RunTimeout: 5 * time.Second, ToolTimeout: time.Second, MaxSteps: 1}
-		answer, err := agent.Run(ctx, id, prompt)
+		answer, err := agent.RunChat(ctx, id, prompt)
 		if err != nil {
 			t.Fatal(err)
 		}

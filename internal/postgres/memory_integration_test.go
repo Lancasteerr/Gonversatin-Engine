@@ -87,7 +87,7 @@ func TestPostgresRecentMemoryReuseAndDreaming(t *testing.T) {
 				return err
 			}
 			for range 2 {
-				req, err := w.Prepare(ctx, nil)
+				req, err := w.Prepare(ctx, nil, nil)
 				if err != nil {
 					return err
 				}
@@ -219,7 +219,7 @@ func TestHistoryPages(t *testing.T) {
 			Observe: func(stats workingcontext.Observation) { got = stats },
 		}
 		err = manager.WithRun(ctx, id, func(w *workingcontext.WorkingContext) error {
-			req, err := w.Prepare(ctx, nil)
+			req, err := w.Prepare(ctx, nil, nil)
 			if err != nil {
 				return err
 			}
@@ -305,7 +305,7 @@ func TestHistoryGapAndShrink(t *testing.T) {
 					return err
 				}
 			}
-			req, err := w.Prepare(ctx, nil)
+			req, err := w.Prepare(ctx, nil, nil)
 			if err != nil {
 				return err
 			}

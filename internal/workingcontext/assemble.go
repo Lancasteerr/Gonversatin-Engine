@@ -11,7 +11,7 @@ import (
 )
 
 // Prepare 每步重新核算当前请求，历史只在首次推理时向前扩展。
-func (w *WorkingContext) Prepare(ctx context.Context, tools []conversation.ToolDefinition) (request conversation.ModelRequest, err error) {
+func (w *WorkingContext) Prepare(ctx context.Context, tools []conversation.ToolDefinition, output *conversation.OutputSchema) (request conversation.ModelRequest, err error) {
 	if err = ctx.Err(); err != nil {
 		return conversation.ModelRequest{}, err
 	}
@@ -23,7 +23,7 @@ func (w *WorkingContext) Prepare(ctx context.Context, tools []conversation.ToolD
 	b := w.manager.Budget
 	system := []conversation.Message{{Kind: conversation.System, Text: w.manager.SystemPrompt}}
 	request = conversation.ModelRequest{
-		Messages: slices.Concat(system, w.current), Tools: tools,
+		Messages: slices.Concat(system, w.current), Tools: tools, OutputSchema: output,
 		MaxOutputTokens: b.OutputTokens, RuntimeContext: w.manager.runtimeTail(now),
 	}
 	remaining := b.inputLimit() - request.EstimatedTokens()

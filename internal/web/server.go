@@ -32,7 +32,7 @@ func New(service context.Context, app *chat.App) http.Handler {
 	api := router.Group("/api")
 	get(api, "/settings", settingsHandler(app))
 	get(api, "/tools", toolsHandler(app))
-	api.POST("/chat", chatHandler(service, app.Agent.Limits, app.Store.ResolveConversation, app.Agent.Run))
+	api.POST("/chat", chatHandler(service, app.Agent.Limits, app.Store.ResolveConversation, app.Agent.RunChat))
 	get(api, "/conversations", conversationsHandler(app.Store.Conversations))
 	get(api, "/conversations/:id/messages", messagesHandler(app.Store.Transcript))
 	get(api, "/memory/snapshot", memoryHandler(app.Store.PublishedSnapshot))

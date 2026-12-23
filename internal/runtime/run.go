@@ -35,7 +35,8 @@ type Runtime struct {
 	CaptureFailed func()
 }
 
-func (r Runtime) Run(ctx context.Context, conversationID int64, prompt string) (string, error) {
+// RunChat 只接受真实的用户输入。主动任务不能借用该入口伪造用户轮次。
+func (r Runtime) RunChat(ctx context.Context, conversationID int64, prompt string) (string, error) {
 	if conversationID <= 0 || strings.TrimSpace(prompt) == "" {
 		return "", errors.New("需要有效的会话 ID 和提示词")
 	}
@@ -48,23 +49,26 @@ func (r Runtime) Run(ctx context.Context, conversationID int64, prompt string) (
 	ctx, cancel := context.WithTimeout(ctx, r.RunTimeout)
 	defer cancel()
 
-	r.Context.SystemPrompt += "\n" + finalPrompt
+	policy := chatOutput
+	r.Context.SystemPrompt += "\n" + policy.prompt()
 	var reply string
 	err := r.Context.WithRun(ctx, conversationID, func(w *workingcontext.WorkingContext) error {
+		if _, err := w.Append(ctx, conversation.Message{Kind: conversation.User, Text: prompt}); err != nil {
+			return err
+		}
 		var err error
-		reply, err = r.run(ctx, w, prompt)
+		reply, err = r.run(ctx, w, policy)
 		return err
 	})
 	return reply, err
 }
 
-func (r Runtime) run(ctx context.Context, w *workingcontext.WorkingContext, prompt string) (string, error) {
-	if _, err := w.Append(ctx, conversation.Message{Kind: conversation.User, Text: prompt}); err != nil {
-		return "", err
-	}
+// 每轮固定协议，工具回执前后均使用同一份定义。
+func (r Runtime) run(ctx context.Context, w *workingcontext.WorkingContext, policy outputPolicy) (string, error) {
+	schema := policy.schema()
 	tools := r.Tools.Definitions()
 	for step := 1; step <= r.MaxSteps; step++ {
-		request, err := w.Prepare(ctx, tools)
+		request, err := w.Prepare(ctx, tools, schema)
 		if err != nil {
 			return "", err
 		}
@@ -74,7 +78,7 @@ func (r Runtime) run(ctx context.Context, w *workingcontext.WorkingContext, prom
 		}
 		switch answer.Kind {
 		case conversation.AssistantFinal:
-			final, err := parseFinal(answer.Text)
+			final, err := policy.parseFinal(answer.Text)
 			if err != nil {
 				return "", err
 			}
@@ -85,7 +89,7 @@ func (r Runtime) run(ctx context.Context, w *workingcontext.WorkingContext, prom
 			if !r.Limits.fitsRun(w.CurrentTokens() + workingcontext.EstimateMessage(answer)) {
 				return "", ErrRunTooLarge
 			}
-			if err := w.Finish(ctx, final.Reply, final.Memories); err != nil {
+			if err := w.Finish(ctx, final.Reply, policy.memories(final)); err != nil {
 				return "", err
 			}
 			return answer.Text, nil

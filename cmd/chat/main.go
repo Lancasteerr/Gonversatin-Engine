@@ -73,7 +73,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	agent.CaptureFailed = func() { fmt.Fprintln(stderr, "记忆采集异常，已跳过本轮记忆") }
 	start := time.Now()
-	answer, err := agent.Run(ctx, id, *prompt)
+	answer, err := agent.RunChat(ctx, id, *prompt)
 
 	fmt.Fprintf(stderr, "聊天 run_ms=%d success=%t\n", time.Since(start).Milliseconds(), err == nil)
 	if err != nil {
