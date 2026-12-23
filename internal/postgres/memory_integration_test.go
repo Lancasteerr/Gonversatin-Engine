@@ -59,7 +59,7 @@ func fakeSummarizer(t *testing.T, label string, calls *int) shortterm.Summarizer
 				}
 				items = append(items, map[string]string{"run_id": turn.RunID, "summary": label + turn.RunID})
 			}
-			body, err := json.Marshal(items)
+			body, err := json.Marshal(map[string]any{"Summaries": items})
 			return conversation.Message{Kind: conversation.AssistantFinal, Text: string(body)}, err
 		},
 	}

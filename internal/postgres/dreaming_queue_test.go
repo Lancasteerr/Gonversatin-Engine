@@ -35,7 +35,7 @@ func TestDreamingJobsExcludeDuplicateInference(t *testing.T) {
 	jobs := dreaming.NewJobs(store, func(ctx context.Context, req conversation.ModelRequest) (conversation.Message, error) {
 		calls++
 		compete := cli.RunShortTerm
-		reply := `[{"run_id":"run1","summary":"正式概要"}]`
+		reply := `{"Summaries":[{"run_id":"run1","summary":"正式概要"}]}`
 		if len(req.Tools) != 0 {
 			compete, reply = cli.RunSnapshot, "完成"
 		}

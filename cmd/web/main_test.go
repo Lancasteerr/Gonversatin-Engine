@@ -41,10 +41,12 @@ func TestWebDreaming(t *testing.T) {
 				t.Error(err)
 				return
 			}
+			// 摘要项只返回轮次标识和概要，不将原文回传给解码器。
+			items := make([]map[string]string, 0, len(turns))
 			for _, turn := range turns {
-				turn["summary"] = "正式概要"
+				items = append(items, map[string]string{"run_id": turn["run_id"], "summary": "正式概要"})
 			}
-			data, _ := json.Marshal(turns)
+			data, _ := json.Marshal(map[string]any{"Summaries": items})
 			reply = string(data)
 		case strings.Contains(body.Messages[0].Content, "跨会话的用户快照"):
 			switch attempts.Add(1) {
