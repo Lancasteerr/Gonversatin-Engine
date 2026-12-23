@@ -10,13 +10,14 @@ import (
 )
 
 type chatRequest struct {
-	Model               string        `json:"model"`
-	Messages            []chatMessage `json:"messages"`
-	Tools               []chatTool    `json:"tools,omitempty"`
-	ToolChoice          string        `json:"tool_choice,omitempty"`
-	EnableThinking      bool          `json:"enable_thinking"`
-	Stream              bool          `json:"stream"`
-	MaxCompletionTokens int           `json:"max_completion_tokens"`
+	ResponseFormat      *responseFormat `json:"response_format,omitempty"`
+	Model               string          `json:"model"`
+	Messages            []chatMessage   `json:"messages"`
+	Tools               []chatTool      `json:"tools,omitempty"`
+	ToolChoice          string          `json:"tool_choice,omitempty"`
+	EnableThinking      bool            `json:"enable_thinking"`
+	Stream              bool            `json:"stream"`
+	MaxCompletionTokens int             `json:"max_completion_tokens"`
 }
 
 type chatMessage struct {
@@ -47,6 +48,13 @@ func makeRequest(model string, input conversation.ModelRequest) (chatRequest, er
 	request := chatRequest{
 		Model: model, MaxCompletionTokens: input.MaxOutputTokens,
 		Messages: make([]chatMessage, 0, len(input.Messages)),
+	}
+	if input.OutputSchema != nil {
+		format, err := makeFormat(input.OutputSchema)
+		if err != nil {
+			return chatRequest{}, err
+		}
+		request.ResponseFormat = format
 	}
 	for _, message := range input.Messages {
 		encoded := chatMessage{Content: &message.Text}

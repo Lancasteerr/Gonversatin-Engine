@@ -62,7 +62,7 @@ func (c *Client) Complete(ctx context.Context, input conversation.ModelRequest) 
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return conversation.Message{}, fmt.Errorf("Qwen 返回 HTTP %d", response.StatusCode)
+		return conversation.Message{}, responseError(response)
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
 	if err != nil {
