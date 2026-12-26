@@ -14,6 +14,13 @@ func (s *Store) WithDreamLock(ctx context.Context, id int64, run func() error) (
 	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1::bigint)", -id).Scan(&locked); err != nil || !locked {
 		return false, err
 	}
+	// 从队列取出后可能已重置。手动指定会话也遵循相同的短期概要范围。
+	if id != 0 {
+		err := conn.QueryRow(ctx, `SELECT c.id FROM conversations c WHERE c.id=$1 AND `+activeConversation, id).Scan(&id)
+		if err != nil {
+			return true, conversationError(err)
+		}
+	}
 	return true, run()
 }
 
@@ -44,6 +51,7 @@ const pendingShortTerm = `
 			))
 		ORDER BY final.seq DESC LIMIT 1
 	) AS pending ON true
+	WHERE ` + activeConversation + `
 	ORDER BY pending.backfill, pending.created_at, c.id LIMIT $1`
 
 // PendingConversations 优先调度有新增轮次的会话。

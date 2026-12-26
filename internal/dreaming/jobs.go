@@ -22,7 +22,6 @@ type Store interface {
 	ShortTermStore
 	SnapshotStore
 	PendingConversations(context.Context, int) ([]int64, error)
-	ResolveConversation(context.Context, int64) (int64, error)
 	HasPendingMemories(context.Context) (bool, error)
 	WithDreamLock(context.Context, int64, func() error) (bool, error)
 }
@@ -64,9 +63,7 @@ func (j Jobs) conversations(ctx context.Context) ([]int64, error) {
 	if j.Conversation == 0 {
 		return j.store.PendingConversations(ctx, j.Limit)
 	}
-	if _, err := j.store.ResolveConversation(ctx, j.Conversation); err != nil {
-		return nil, err
-	}
+	// 指定会话与队列任务统一在取得短期作业锁后验证。
 	return []int64{j.Conversation}, nil
 }
 

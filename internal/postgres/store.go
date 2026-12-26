@@ -15,6 +15,7 @@ import (
 var (
 	ErrConversationBusy    = errors.New("会话正在执行")
 	ErrConversationMissing = errors.New("会话不存在")
+	ErrDollReset           = errors.New("Doll 会话已重置")
 )
 
 // Store 每轮使用一条专用 PostgreSQL 连接，锁与读写的生命周期一致。
@@ -34,7 +35,7 @@ func New(dsn string) (*Store, error) {
 	return &Store{config: config}, nil
 }
 
-// ResolveConversation 返回新建会话或已存在的指定会话 ID。
+// ResolveConversation 供普通聊天和 CLI 使用，不能通过会话 ID 进入 Doll。
 func (s *Store) ResolveConversation(ctx context.Context, id int64) (int64, error) {
 	conn, err := s.connect(ctx)
 	if err != nil {
@@ -47,11 +48,16 @@ func (s *Store) ResolveConversation(ctx context.Context, id int64) (int64, error
 		}
 		return id, nil
 	}
-	if err := conn.QueryRow(ctx, `SELECT id FROM conversations WHERE id = $1`, id).Scan(&id); err != nil {
+	if err := conn.QueryRow(ctx, ordinaryConversation, id).Scan(&id); err != nil {
 		return 0, conversationError(err)
 	}
 	return id, nil
 }
+
+const ordinaryConversation = `SELECT id FROM conversations WHERE id = $1 AND doll_id IS NULL`
+
+// 普通会话与 Doll 当前指向的会话可以执行聊天和短期整理。
+const activeConversation = `(c.doll_id IS NULL OR EXISTS (SELECT FROM dolls WHERE conversation_id = c.id))`
 
 func (s *Store) WithRun(ctx context.Context, id int64, run func(workingcontext.Journal) error) error {
 	conn, err := s.connect(ctx)
@@ -66,13 +72,18 @@ func (s *Store) WithRun(ctx context.Context, id int64, run func(workingcontext.J
 	if !locked {
 		return ErrConversationBusy
 	}
-	// 锁定后读取真实末尾序号，包含已经压缩及中断 Run 的原始记录。
+	// 解析后可能发生重置。取得执行锁后再确认归属，拒绝向旧会话追加消息。
 	var lastSeq int64
+	var active bool
 	err = conn.QueryRow(ctx, `
-		SELECT COALESCE((SELECT max(seq) FROM messages WHERE conversation_id = $1), 0)
-		FROM conversations WHERE id = $1`, id).Scan(&lastSeq)
+		SELECT COALESCE((SELECT max(seq) FROM messages WHERE conversation_id = $1), 0),
+		       `+activeConversation+`
+		FROM conversations c WHERE c.id = $1`, id).Scan(&lastSeq, &active)
 	if err != nil {
 		return conversationError(err)
+	}
+	if !active {
+		return ErrDollReset
 	}
 	return run(&journal{conn: conn, conversationID: id, startSeq: lastSeq + 1, nextSeq: lastSeq + 1})
 }

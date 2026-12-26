@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"gonversatin/internal/conversation"
 )
 
@@ -17,15 +19,52 @@ type TranscriptTurn struct {
 	ToolEvents []conversation.Message
 }
 
-// Transcript 独立读取历史，不申请执行锁。先按提问定位整轮，再在同一个查询快照内读取全部事件。
-// 轮次从新到旧返回，每轮内部按消息原序排列，避免跨页拆开工具调用与回执。
+// Transcript 仅允许回看普通对话。
 func (s *Store) Transcript(ctx context.Context, id, before int64, limit int) ([]TranscriptTurn, error) {
+	return s.transcript(ctx, Doll{ConversationID: id}, before, limit)
+}
+
+// DollTranscript 每页都要核对当前会话，重置后旧页的游标不能继续翻页。
+func (s *Store) DollTranscript(ctx context.Context, expected Doll, before int64, limit int) ([]TranscriptTurn, error) {
+	if expected.ID <= 0 {
+		return nil, ErrConversationMissing
+	}
+	return s.transcript(ctx, expected, before, limit)
+}
+
+// 归属检查与消息读取共享只读快照，不阻塞正在执行的聊天。
+func (s *Store) transcript(ctx context.Context, target Doll, before int64, limit int) ([]TranscriptTurn, error) {
 	conn, err := s.connect(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer closeConnection(ctx, conn)
-	rows, err := conn.Query(ctx, `
+	var turns []TranscriptTurn
+	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	err = pgx.BeginTxFunc(ctx, conn, opts, func(tx pgx.Tx) error {
+		if target.ID == 0 {
+			if err := tx.QueryRow(ctx, ordinaryConversation, target.ConversationID).Scan(&target.ConversationID); err != nil {
+				return conversationError(err)
+			}
+		} else {
+			d, err := scanDoll(tx.QueryRow(ctx, selectDoll))
+			if err != nil {
+				return err
+			}
+			if err := d.Check(target); err != nil {
+				return err
+			}
+		}
+		var err error
+		turns, err = readTranscript(ctx, tx, target.ConversationID, before, limit)
+		return err
+	})
+	return turns, err
+}
+
+// 轮次从新到旧返回，每轮内部按消息原序排列，避免跨页拆开工具调用与回执。
+func readTranscript(ctx context.Context, tx pgx.Tx, id, before int64, limit int) ([]TranscriptTurn, error) {
+	rows, err := tx.Query(ctx, `
   WITH inputs AS (
     SELECT seq, created_at, run_id FROM messages
     WHERE conversation_id=$1 AND kind='user' AND ($2::bigint=0 OR seq<$2)
@@ -65,18 +104,5 @@ func (s *Store) Transcript(ctx context.Context, id, before int64, limit int) ([]
 			t.ToolEvents = append(t.ToolEvents, msg)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	// 只有空页需要区分会话不存在和已翻到底。
-	if len(turns) == 0 {
-		var exists bool
-		if err := conn.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM conversations WHERE id=$1)", id).Scan(&exists); err != nil {
-			return nil, err
-		}
-		if !exists {
-			return nil, ErrConversationMissing
-		}
-	}
-	return turns, nil
+	return turns, rows.Err()
 }

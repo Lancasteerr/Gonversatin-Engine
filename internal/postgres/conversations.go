@@ -30,7 +30,7 @@ func (s *Store) Conversations(ctx context.Context, before *time.Time, beforeID i
  CROSS JOIN LATERAL (
    SELECT created_at FROM messages WHERE conversation_id=c.id ORDER BY seq DESC LIMIT 1
  ) last_event
- WHERE $1::timestamptz IS NULL OR (last_event.created_at,c.id)<($1,$2)
+ WHERE c.doll_id IS NULL AND ($1::timestamptz IS NULL OR (last_event.created_at,c.id)<($1,$2))
  ORDER BY last_event.created_at DESC,c.id DESC LIMIT $3`, before, beforeID, limit)
 	if err != nil {
 		return nil, err

@@ -13,6 +13,17 @@ type Doll struct {
 	ConversationID int64
 }
 
+// Check 校验客户端看到的绑定，避免重置前的请求误入新会话。
+func (d Doll) Check(expected Doll) error {
+	if d.ID != expected.ID {
+		return ErrConversationMissing
+	}
+	if d.ConversationID != expected.ConversationID {
+		return ErrDollReset
+	}
+	return nil
+}
+
 // EnsureDoll 仅在 Web 启动时调用。串行化首次创建，避免多个进程留下多余会话。
 func (s *Store) EnsureDoll(ctx context.Context) error {
 	conn, err := s.connect(ctx)
@@ -48,8 +59,14 @@ func (s *Store) GetDoll(ctx context.Context) (Doll, error) {
 		return Doll{}, err
 	}
 	defer closeConnection(ctx, conn)
+	return scanDoll(conn.QueryRow(ctx, selectDoll))
+}
+
+const selectDoll = "SELECT id, conversation_id FROM dolls"
+
+func scanDoll(row pgx.Row) (Doll, error) {
 	var d Doll
-	err = conn.QueryRow(ctx, "SELECT id, conversation_id FROM dolls").Scan(&d.ID, &d.ConversationID)
+	err := row.Scan(&d.ID, &d.ConversationID)
 	if err != nil {
 		return Doll{}, conversationError(err)
 	}
