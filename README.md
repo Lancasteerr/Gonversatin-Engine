@@ -22,11 +22,14 @@ psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0004_history_pages.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0005_shared_memory.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0006_retire_preferences.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0007_retire_plans.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0008_dolls.sql
 go run ./cmd/chat --prompt "Use multiply to calculate 17 times 23"
 go run ./cmd/chat --conversation 1 --prompt "What was the product?"
 ```
 
 Replace `1` in the second chat command with the conversation ID printed to stderr by the first run. The final answer goes to stdout.
+
+Migration 0008 keeps existing chats intact. On first startup, `go run ./cmd/web` creates one [Violet identity](docs/zh-CN/web/api.md#violet) and its current conversation. A reset keeps that identity, starts a fresh conversation and retains the previous transcript for database audits only. Long-term memory remains shared.
 
 ## Memory
 

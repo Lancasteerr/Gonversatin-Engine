@@ -4,6 +4,14 @@
 
 `conversations` 保存会话 ID 和创建时间。`messages` 按会话追加消息，以 `(conversation_id, seq)` 为主键。一次 Run 的消息共用 `run_id`，无需单独的运行表。
 
+## Violet 的会话归属
+
+[迁移 0008](../../../migrations/0008_dolls.sql) 为单用户库添加 `dolls`。常量唯一索引限制表中最多一行，Web 启动时通过事务补齐首次绑定。普通会话的 `conversations.doll_id` 为空。Violet 的每段会话都保留归属，`dolls.conversation_id` 只指向当前会话。延迟检查的组合外键在提交时确保这条会话属于同一个 Doll。
+
+[重置](../../../internal/postgres/dolls.go)先锁定绑定行并核对客户端的会话 ID，再尝试获取与聊天相同的会话执行锁。在同一事务中创建空白会话并更新指向。聊天取得执行锁后再次检查归属，历史读取使用同一只读快照检查归属和加载消息。
+
+旧会话仅供数据库审计，后续短期整理跳过这些会话。普通聊天、Violet 和重置前提取的记忆仍按现有全局游标整理到同一共享快照。详见 [Violet 接口](../web/api.md#violet)。
+
 ## 乘法示例的四条记录
 
 | seq | kind | run_id | assistant_seq | call_id |

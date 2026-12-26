@@ -12,6 +12,10 @@
 | GET | `/api/settings` | 模型、时区和输入上限 |
 | GET | `/api/tools` | 聊天可用工具 |
 | POST | `/api/chat` | 发送首条消息或续聊 |
+| GET | `/api/doll` | 获取 Violet 身份及当前会话 |
+| GET | `/api/doll/{id}/messages` | 按轮读取 Violet 当前会话 |
+| POST | `/api/doll/{id}/chat` | 向 Violet 发送消息 |
+| POST | `/api/doll/{id}/reset` | 保留 Violet 身份，开启空白会话 |
 | GET | `/api/conversations` | 会话列表 |
 | GET | `/api/conversations/{id}/messages` | 按轮读取历史及工具状态 |
 | GET | `/api/memory/snapshot` | 查看已发布的共享快照 |
@@ -25,6 +29,19 @@
 - `GET /health` 返回 `{"status":"ok"}`，仅表明 HTTP 服务可达，不连接数据库或调用模型。
 - `GET /api/settings` 返回模型名、时区和输入上限，例如 `{"model":"qwen4-max","timezone":"UTC","input_bytes":4096}`。上限按文本的 UTF-8 字节数计算。
 - `GET /api/tools` 返回聊天工具列表，例如 `[{"name":"multiply","description":"计算两个 32 位整数的乘积。"}]`。
+
+## Violet
+
+应用 [迁移 0008](../../../migrations/0008_dolls.sql) 后启动 Web。服务在开始接收请求前初始化唯一的 Doll。重启沿用已有绑定，读取接口不会创建会话。所有 ID 都以正整数的十进制字符串传输。
+
+1. 调用 `GET /api/doll`，例如得到 `{"id":"7","conversation_id":"42"}`。路径使用稳定的 Doll ID `7`，请求携带页面当前的会话 ID `42`。
+2. 调用 `GET /api/doll/7/messages?conversation_id=42&limit=20`。分页和响应格式见[消息历史](#消息历史)。每次翻页都要带上同一个 `conversation_id`。
+3. 向 `POST /api/doll/7/chat` 发送 `{"conversation_id":"42","text":"你好"}`。文本限制、工具调用、回复格式和断线行为与[普通聊天](#发送消息)一致。这里必须提供会话 ID。
+4. 仅在用户确认重置时向 `POST /api/doll/7/reset` 发送 `{"conversation_id":"42"}`。成功时例如返回 `{"id":"7","conversation_id":"45"}`。切换到新会话，丢弃旧消息、草稿、分页游标及迟到的旧响应。
+
+POST 请求均使用 `Content-Type: application/json`。缺少或错误格式的 ID 返回 400，未知 Doll 返回 404。会话正在执行时发送或重置返回 409。重置后使用旧会话 ID 查询、发送或重复重置也返回 409。遇到冲突或重置响应丢失时，重新获取 `GET /api/doll` 并刷新当前历史，不自动重发。
+
+普通会话列表、历史、发送接口及聊天 CLI 均不能访问 Violet 对话。重置后，旧对话原文和短期概要仅保留在数据库中供审计，应用不提供回看和恢复入口。**重置不会清除共享长期记忆**，旧对话已提取但尚未发布的记忆仍可能进入共享快照。当前没有任务及专属配置需要清理。
 
 ## 发送消息
 

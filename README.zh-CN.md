@@ -22,6 +22,7 @@ psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0004_history_pages.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0005_shared_memory.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0006_retire_preferences.sql
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0007_retire_plans.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0008_dolls.sql
 go run ./cmd/chat --prompt "请调用 multiply 计算 17 乘以 23"
 go run ./cmd/chat --conversation 1 --prompt "刚才的乘积是多少？"
 ```
@@ -30,7 +31,9 @@ go run ./cmd/chat --conversation 1 --prompt "刚才的乘积是多少？"
 
 ## 本地 Web 服务
 
-完成上述配置和迁移后运行 `go run ./cmd/web`，再访问 [健康检查](http://127.0.0.1:8080/health)。默认只监听本机，不提供登录或前端页面。CLI 与 Web 共享数据库，可用同一会话 ID 续聊。
+完成上述配置和迁移后运行 `go run ./cmd/web`，再访问 [健康检查](http://127.0.0.1:8080/health)。默认只监听本机，不提供登录或前端页面。CLI 与 Web 可用同一普通会话 ID 续聊。
+
+迁移 0008 保留已有普通对话。Web 首次启动时自动创建唯一的 [Violet 对话入口](docs/zh-CN/web/api.md#violet)，后续启动沿用原绑定。重置会切换到新会话，旧对话仅供数据库审计。账号级长期记忆仍然共享。
 
 [接口说明与 PowerShell 联调示例](docs/zh-CN/web/api.md) · [V1 功能范围](docs/zh-CN/web/v1-capabilities.md)
 

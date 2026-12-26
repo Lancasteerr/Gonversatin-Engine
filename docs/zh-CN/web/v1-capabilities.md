@@ -23,6 +23,7 @@
 
 ## 引擎边界
 
+- [Violet](api.md#violet) 有独立的查询、历史、发送及重置接口。重置保持身份，替换当前会话。普通 Chats 和 CLI 无法回看或续聊这些会话。本阶段仅交付后端接口。
 - [聊天初始化](../../../internal/chat/setup.go)由 CLI 与 Web 共用。同一会话只允许一轮执行，历史查询不占用执行锁。
 - [历史原文](../../../internal/postgres/transcript.go)与[模型上下文](../../../internal/workingcontext/assemble.go)分开读取。页面回看不受上下文预算、压缩或概要截取限制。
 - [记忆整理](../dreaming/dreaming.md)随 Web 自动启动，多个会话共享已发布的快照。未发布的记忆不会直接显示在聊天正文或 Memory 页。

@@ -4,6 +4,14 @@
 
 `conversations` stores the conversation ID and creation time. `messages` is an append-only log keyed by `(conversation_id, seq)`. Messages from one run share a `run_id`, so the schema needs no separate runs table.
 
+## Violet conversations
+
+[Migration 0008](../../../migrations/0008_dolls.sql) adds `dolls`. A unique index on a constant permits at most one row in the single-user database. Web startup creates the initial binding in a transaction. Ordinary chats have a null `conversations.doll_id`. Every Violet conversation retains its owner, and `dolls.conversation_id` identifies the current conversation. A deferred composite foreign key checks ownership at commit.
+
+[Reset](../../../internal/postgres/dolls.go) locks the binding, checks the expected conversation ID and tries to acquire the same execution lock as chat. It creates a blank conversation and switches the binding atomically. Chat checks the binding again after acquiring the lock. History checks access and reads messages in one database snapshot.
+
+Previous transcripts stay in the database for audits only. New short-term jobs skip those conversations. The global memory cursor still covers both ordinary and Violet chats, including memories captured before a reset.
+
 ## Four records for the multiplication example
 
 | seq | kind | run_id | assistant_seq | call_id |
