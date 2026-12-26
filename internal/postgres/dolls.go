@@ -72,3 +72,40 @@ func scanDoll(row pgx.Row) (Doll, error) {
 	}
 	return d, nil
 }
+
+// ResetDoll 用客户端看到的会话作为前提。锁住绑定后复核，重复提交不会连续重置。
+func (s *Store) ResetDoll(ctx context.Context, expected Doll) (Doll, error) {
+	conn, err := s.connect(ctx)
+	if err != nil {
+		return Doll{}, err
+	}
+	defer closeConnection(ctx, conn)
+	var next Doll
+	err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		current, err := scanDoll(tx.QueryRow(ctx, selectDoll+" FOR UPDATE"))
+		if err != nil {
+			return err
+		}
+		if err := current.Check(expected); err != nil {
+			return err
+		}
+		// 与 WithRun 使用同一把锁。正在推理时直接返回，提交或回滚自动释放。
+		var locked bool
+		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1::bigint)", current.ConversationID).Scan(&locked); err != nil {
+			return err
+		}
+		if !locked {
+			return ErrConversationBusy
+		}
+		// 旧记录保留原有归属，仅新会话可以通过 Doll 入口访问。
+		next, err = scanDoll(tx.QueryRow(ctx, `WITH fresh AS (
+			INSERT INTO conversations (doll_id) VALUES ($1) RETURNING id
+		) UPDATE dolls d SET conversation_id = fresh.id FROM fresh WHERE d.id = $1
+		RETURNING d.id, d.conversation_id`, current.ID))
+		return err
+	})
+	if err != nil {
+		return Doll{}, err
+	}
+	return next, nil
+}
