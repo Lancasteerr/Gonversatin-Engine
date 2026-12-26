@@ -58,6 +58,14 @@ func run(ctx context.Context, addr string) error {
 func serve(parent context.Context, listener net.Listener, app *chat.App, schedule dreaming.Schedule) error {
 	ctx, stop := context.WithCancel(parent)
 	defer stop()
+	// 初始化失败时尚未进入 HTTP Serve，监听端口仍由这里负责释放。
+	initCtx, cancelInit := context.WithTimeout(ctx, 10*time.Second)
+	err := app.Store.EnsureDoll(initCtx)
+	cancelInit()
+	if err != nil {
+		_ = listener.Close()
+		return err
+	}
 	// 仅记录采集降级，不把用户输入、回复或原始记忆写入服务日志。
 	if app.Agent.CaptureFailed == nil {
 		app.Agent.CaptureFailed = func() { log.Print("记忆采集异常，已跳过本轮记忆") }
@@ -89,7 +97,7 @@ func serve(parent context.Context, listener net.Listener, app *chat.App, schedul
 	// HTTP 处理器和后台作业共用同一份退出时间预算。
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := server.Shutdown(shutdown)
+	err = server.Shutdown(shutdown)
 	select {
 	case <-done:
 		return errors.Join(serveErr, err)
