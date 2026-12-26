@@ -44,21 +44,27 @@ func chatHandler(service context.Context, limits runtime.Limits,
 			operationError(c.Writer, err, 0)
 			return
 		}
-		reply, err := run(service, id, prompt)
-		if err != nil {
-			operationError(c.Writer, err, id)
-			return
-		}
-		respond(c.Writer, http.StatusOK, chatReply{id, reply})
+		writeChat(c.Writer, service, id, prompt, run)
 	}
 }
 
+// 两个聊天入口只在会话解析上有差异，推理都跟随服务生命周期。
+func writeChat(w http.ResponseWriter, service context.Context, id int64, prompt string,
+	run func(context.Context, int64, string) (string, error)) {
+	reply, err := run(service, id, prompt)
+	if err != nil {
+		operationError(w, err, id)
+		return
+	}
+	respond(w, http.StatusOK, chatReply{id, reply})
+}
+
 // JSON 转义会放大原文，因此分别限制请求体大小和解码后的输入字节数。
-func readPrompt(w http.ResponseWriter, r *http.Request, limits runtime.Limits) (int64, string, bool) {
+func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		fail(w, 415, "请使用 application/json", 0)
-		return 0, "", false
+		return false
 	}
 	// MaxBytesReader 需要直接通知底层 HTTP 服务关闭超限连接，响应仍由 Gin 写出。
 	limitWriter := w
@@ -69,12 +75,23 @@ func readPrompt(w http.ResponseWriter, r *http.Request, limits runtime.Limits) (
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		fail(w, 413, "请求体过大", 0)
-		return 0, "", false
+		return false
 	}
-	var req chatRequest
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	if err != nil || !utf8.Valid(data) || dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF || strings.TrimSpace(req.Text) == "" || strings.ContainsRune(req.Text, 0) {
+	if err != nil || !utf8.Valid(data) || dec.Decode(dst) != nil || dec.Decode(new(any)) != io.EOF {
+		fail(w, 400, "需要有效的 JSON", 0)
+		return false
+	}
+	return true
+}
+
+func readPrompt(w http.ResponseWriter, r *http.Request, limits runtime.Limits) (int64, string, bool) {
+	var req chatRequest
+	if !readJSON(w, r, &req) {
+		return 0, "", false
+	}
+	if strings.TrimSpace(req.Text) == "" || strings.ContainsRune(req.Text, 0) {
 		fail(w, 400, "需要有效的 JSON 和非空文本", 0)
 		return 0, "", false
 	}

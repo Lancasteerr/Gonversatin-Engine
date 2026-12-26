@@ -35,6 +35,8 @@ func operationError(w http.ResponseWriter, err error, id int64) {
 		fail(w, http.StatusBadGateway, conversation.ErrSchemaUnsupported.Error(), id)
 	case errors.Is(err, postgres.ErrConversationBusy):
 		fail(w, 409, "会话正在执行", id)
+	case errors.Is(err, postgres.ErrDollReset):
+		fail(w, 409, "会话已重置，请重新加载", 0)
 	case errors.Is(err, postgres.ErrConversationMissing):
 		fail(w, 404, "会话不存在", id)
 	case errors.Is(err, context.DeadlineExceeded):
