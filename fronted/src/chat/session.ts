@@ -16,7 +16,7 @@ const empty: Session = { turns: [], loaded: false }
 export const isSaved = (id: string) => /^[1-9]\d*$/.test(id)
 export const freshKey = () => 'new-' + crypto.randomUUID()
 
-function sendFailure(status?: number) {
+export function sendFailure(status?: number) {
   switch (status) {
     case 400:
       return 'Please check your message.'
@@ -25,7 +25,7 @@ function sendFailure(status?: number) {
     case 404:
       return 'Conversation not found.'
     case 409:
-      return 'Violet is still replying. Check back in a moment.'
+      return 'A reply is still in progress. Check back in a moment.'
     case 504:
       return 'The reply timed out. Refresh to check the conversation.'
     case 500:

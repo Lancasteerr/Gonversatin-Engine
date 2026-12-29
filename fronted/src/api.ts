@@ -24,6 +24,11 @@ interface Page<T> {
   items: T[]
   next_cursor?: string
 }
+// 助手身份固定，重置只替换当前会话。
+export interface Doll {
+  id: string
+  conversation_id: string
+}
 interface ChatReply {
   conversation_id: string
   reply: string
@@ -56,7 +61,17 @@ function page(path: string, cursor?: string) {
   return cursor ? path + '?cursor=' + encodeURIComponent(cursor) : path
 }
 
-// 只读请求可取消，POST 只由发送动作触发，不自动重试。
+function post<T>(path: string, body: object) {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+const dollPath = (doll: Doll) => '/api/doll/' + encodeURIComponent(doll.id)
+
+// 写入只由用户动作触发，不自动重试。
 export const api = {
   health: (signal?: AbortSignal) => request<{ status: string }>('/health', { signal }),
   settings: () => request<Settings>('/api/settings'),
@@ -65,10 +80,15 @@ export const api = {
   conversations: (cursor?: string) => request<Page<Summary>>(page('/api/conversations', cursor)),
   history: (id: string, cursor?: string) =>
     request<Page<Turn>>(page('/api/conversations/' + encodeURIComponent(id) + '/messages', cursor)),
-  send: (text: string, id?: string) =>
-    request<ChatReply>('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, conversation_id: id }),
-    }),
+  send: (text: string, id?: string) => post<ChatReply>('/api/chat', { text, conversation_id: id }),
+  doll: () => request<Doll>('/api/doll'),
+  dollHistory: (doll: Doll, cursor?: string) => {
+    const query = new URLSearchParams({ conversation_id: doll.conversation_id })
+    if (cursor) query.set('cursor', cursor)
+    return request<Page<Turn>>(dollPath(doll) + '/messages?' + query)
+  },
+  dollSend: (doll: Doll, text: string) =>
+    post<ChatReply>(dollPath(doll) + '/chat', { conversation_id: doll.conversation_id, text }),
+  dollReset: (doll: Doll) =>
+    post<Doll>(dollPath(doll) + '/reset', { conversation_id: doll.conversation_id }),
 }

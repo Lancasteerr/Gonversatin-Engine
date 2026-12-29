@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { api, WebError, type Turn } from '../api'
+import { VioletSession } from './violet'
 import { Conversations, mergeTurns } from './session'
 import { byteLength, draft, saveDraft } from './draft'
 
@@ -66,5 +67,26 @@ describe('消息与历史', () => {
     await store.send('local', '内容')
     expect(store.get('10').local?.reply).toBe('完成')
     expect(store.get('10').loadError).toBeTruthy()
+  })
+})
+
+describe('Violet 独立会话', () => {
+  it('发送冲突时重新读取当前身份，旧草稿不带入新会话', async () => {
+    setup()
+    const store = new VioletSession()
+    const doll = { id: '7', conversation_id: '9007199254740993' }
+    vi.spyOn(api, 'doll')
+      .mockResolvedValueOnce(doll)
+      .mockResolvedValue({ ...doll, conversation_id: '45' })
+    vi.spyOn(api, 'dollHistory').mockResolvedValue({ items: [] })
+    const send = vi.spyOn(api, 'dollSend').mockRejectedValue(new WebError(409))
+    await store.load()
+    const old = store.key
+    saveDraft(old, '旧草稿')
+    await Promise.all([store.send('旧草稿'), store.send('旧草稿')])
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith(doll, '旧草稿')
+    expect(store.key).toBe('violet:45')
+    expect(draft(old)).toBe('')
   })
 })
