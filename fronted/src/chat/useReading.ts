@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Conversations } from './session'
+import type { Session } from './session'
 
 interface Position {
   top: number
@@ -9,10 +9,9 @@ interface Position {
 }
 // 使用相对消息的位置作为锚点。列表前插或行高变化后可恢复视口。
 const positions = new Map<string, Position>()
-export function useReading(store: Conversations, id: string) {
+export function useReading(id: string, session: Session, loadOlder: () => void) {
   const view = useRef<HTMLDivElement>(null)
   const [jump, showJump] = useState(false)
-  const session = store.get(id)
   const sent = useRef(!!positions.get(id) && !!session.waiting)
 
   function remember() {
@@ -33,15 +32,14 @@ export function useReading(store: Conversations, id: string) {
     showJump(!bottom)
   }
   function earlier() {
-    const state = store.get(id)
     if (
       view.current!.scrollTop < 90 &&
-      state.cursor &&
-      !state.loadError &&
-      !state.loading &&
-      !state.waiting
+      session.cursor &&
+      !session.loadError &&
+      !session.loading &&
+      !session.waiting
     )
-      void store.load(id, true)
+      loadOlder()
   }
   useLayoutEffect(() => {
     const el = view.current!
@@ -55,7 +53,7 @@ export function useReading(store: Conversations, id: string) {
     sent.current = !!session.waiting
     remember()
     earlier()
-  }, [id, session, store])
+  }, [id, session])
   // 调整侧栏或输入框高度时，仍在底部的用户继续看最新一条。
   useLayoutEffect(() => {
     const el = view.current!

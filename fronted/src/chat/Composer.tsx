@@ -5,13 +5,16 @@ import s from './Composer.module.css'
 
 interface Props {
   id: string
+  violet?: boolean
   limit: number
   waiting: boolean
   disabled: boolean
   onSend: (text: string) => void
 }
 
-export function Composer({ id, limit, waiting, disabled, onSend }: Props) {
+export function Composer({ violet = false, id, limit, waiting, disabled, onSend }: Props) {
+  // 普通对话与个人助手共用输入行为，提示文字随页面切换。
+  const label = violet ? 'Message Violet' : 'Message'
   const input = useRef<HTMLTextAreaElement>(null)
   const [value, set] = useState(() => (waiting ? '' : draft(id)))
   const remaining = limit - byteLength(value)
@@ -54,8 +57,10 @@ export function Composer({ id, limit, waiting, disabled, onSend }: Props) {
         value={value}
         disabled={waiting || disabled}
         rows={1}
-        aria-label="Message Violet"
-        placeholder={waiting ? 'Waiting for Violet…' : 'Message Violet...'}
+        aria-label={label}
+        placeholder={
+          waiting ? (violet ? 'Waiting for Violet…' : 'Waiting for a reply…') : label + '...'
+        }
         onChange={(e) => {
           set(e.target.value)
           saveDraft(id, e.target.value)

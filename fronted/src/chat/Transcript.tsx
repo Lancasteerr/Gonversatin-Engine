@@ -3,7 +3,7 @@ import { Markdown, ToolResults } from './Markdown'
 import { useReading } from './useReading'
 import { Icon, Flower } from '../Icon'
 import { type Turn } from '../api'
-import { Conversations, isSaved } from './session'
+import { type Session } from './session'
 import s from './Chat.module.css'
 
 const timestamp = (date: string) => {
@@ -17,10 +17,12 @@ const timestamp = (date: string) => {
 
 // 历史中没有最终回复时不能推断仍在执行，只有本地请求显示等待状态。
 function Exchange({
+  violet,
   turn,
   waiting,
   refresh,
 }: {
+  violet: boolean
   turn: Turn
   waiting: boolean
   refresh: () => void
@@ -34,7 +36,7 @@ function Exchange({
         <div className="notice">
           {waiting ? (
             <>
-              <Flower size={20} />
+              {violet && <Flower size={20} />}
               Thinking…
             </>
           ) : (
@@ -45,9 +47,9 @@ function Exchange({
         </div>
       ) : (
         <div className={s.reply}>
-          <Flower size={32} />
+          {violet ? <Flower size={32} /> : <Icon name="chats" size={32} />}
           <div>
-            <strong>Violet</strong>
+            <strong>{violet ? 'Violet' : 'Assistant'}</strong>
             {!!turn.tools?.length && <ToolResults items={turn.tools} />}
             <Markdown text={turn.reply} />
             <div className={s.copy}>
@@ -60,12 +62,20 @@ function Exchange({
   )
 }
 
-export function Transcript({ store, id }: { store: Conversations; id: string }) {
-  const session = store.get(id)
+// 只接收当前会话与读取动作，避免个人助手误触发普通历史列表刷新。
+interface Props {
+  id: string
+  session: Session
+  violet?: boolean
+  load: (older?: boolean) => void
+  refreshList?: () => void
+}
+
+export function Transcript({ id, session, violet = false, load, refreshList }: Props) {
   const { turns, local, error, loadError, loading, waiting } = session
-  const reading = useReading(store, id)
-  const refresh = () => void store.load(id)
-  const unknown = !isSaved(id) && !waiting && !error
+  const reading = useReading(id, session, () => load(true))
+  const refresh = () => load()
+  const unknown = refreshList && !waiting && !error
   return (
     <div
       className={s.scroll}
@@ -82,20 +92,20 @@ export function Transcript({ store, id }: { store: Conversations; id: string }) 
         )}
         {loading && !turns.length && !local && <p className="notice">Loading messages…</p>}
         {turns.map((t) => (
-          <Exchange key={t.seq} turn={t} waiting={false} refresh={refresh} />
+          <Exchange violet={violet} key={t.seq} turn={t} waiting={false} refresh={refresh} />
         ))}
-        {local && <Exchange turn={local} waiting={!!waiting} refresh={refresh} />}
+        {local && <Exchange violet={violet} turn={local} waiting={!!waiting} refresh={refresh} />}
         {(error || loadError || unknown) && (
           <div className="notice" role="status">
             {loadError || error}
-            {isSaved(id) ? (
+            {!refreshList ? (
               <button disabled={loading} onClick={refresh}>
                 Refresh
               </button>
             ) : (
               <>
                 Check recent chats to find your message.
-                <button onClick={() => store.refreshList()}>Refresh</button>
+                <button onClick={refreshList}>Refresh</button>
               </>
             )}
           </div>

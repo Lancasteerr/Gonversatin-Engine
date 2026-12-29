@@ -38,7 +38,7 @@ test('桌面与窄屏画板、浅深主题和导航', async ({ page, setup }) =>
   await nav('New chat').click()
   await expect(page.getByText('Good evening.')).toBeVisible()
   await shot('newL')
-  expect(await page.locator('.flower').boundingBox()).toEqual({
+  expect(await page.locator('section > .icon').boundingBox()).toEqual({
     x: 820,
     y: 273,
     width: 52,

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Flower } from '../Icon'
+import { Icon } from '../Icon'
 import { Composer } from './Composer'
 import { Conversations, isSaved, freshKey } from './session'
 import { Transcript } from './Transcript'
@@ -45,13 +45,19 @@ export function Chat({ store, limit }: { store: Conversations; limit: number }) 
     <div className={s.chat}>
       {blank ? (
         <section className={s.welcome}>
-          <Flower size={52} />
+          <Icon name="chats" size={52} />
           <h1>{greeting()}</h1>
           {composer}
         </section>
       ) : (
         <>
-          <Transcript key={key} store={store} id={key} />
+          <Transcript
+            key={key}
+            id={key}
+            session={session}
+            load={(older) => store.load(key, older)}
+            refreshList={isSaved(key) ? undefined : store.refreshList}
+          />
           <div className={s.dock}>{composer}</div>
         </>
       )}

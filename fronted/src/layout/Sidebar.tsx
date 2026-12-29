@@ -51,7 +51,7 @@ export function Sidebar({ title, history, onChoose }: Props) {
   // 从辅助页点击 Chats 时回到最近对话；New chat 始终打开空白页。
   const [last, setLast] = useState({ pathname: '/', state: null })
   useEffect(() => {
-    if (title === 'Violet') setLast({ pathname: location.pathname, state: location.state })
+    if (title === 'Chat') setLast({ pathname: location.pathname, state: location.state })
   }, [title, location])
   const link = (label: string, path: string, icon: string, active = false) => (
     <Link
@@ -76,7 +76,7 @@ export function Sidebar({ title, history, onChoose }: Props) {
       </div>
       <div className={s.newChat}>{link('New chat', '/', 'plus')}</div>
       <nav aria-label="Workspace">
-        {link('Chats', last.pathname, 'chats', title === 'Violet')}
+        {link('Chats', last.pathname, 'chats', title === 'Chat')}
         {link('Memory', '/memory', 'memory', title === 'Memory')}
         {link('Tools', '/tools', 'tools', title === 'Tools')}
       </nav>
