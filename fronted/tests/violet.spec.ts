@@ -47,14 +47,11 @@ test('Violet 双主题、独立草稿、取消与确认重置', async ({ page, s
       'color',
       mode === 'dark' ? 'rgb(242, 241, 239)' : 'rgb(41, 40, 38)',
     )
-    const bubble = page.locator('article p').first()
-    await expect(bubble).toHaveCSS('border-radius', '18px')
-    await expect(bubble).toHaveCSS('line-height', '26px')
-    await expect(bubble).toHaveCSS(
-      'background-color',
-      mode === 'dark' ? 'rgb(51, 51, 51)' : 'rgb(236, 234, 229)',
-    )
-    expect(await bubble.boundingBox()).toMatchObject({ x: 504, y: 241, height: 50 })
+    // 两类对话沿用相同的花标和无底色正文。
+    await expect(page.locator('article .flower')).toHaveCSS('width', '32px')
+    const paragraph = page.locator('article p').first()
+    await expect(paragraph).toHaveCSS('line-height', '28px')
+    await expect(paragraph).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     expect(await page.locator('form').boundingBox()).toEqual({
       x: 462,
       y: 743,

@@ -29,6 +29,7 @@ test('桌面与窄屏画板、浅深主题和导航', async ({ page, setup }) =>
     width: 768,
     height: 108,
   })
+  await expect(page.locator('article .flower')).toHaveCSS('width', '32px')
   await expect(page.locator('article p').first()).toHaveCSS('font-size', '16px')
   await expect(page.locator('article p').first()).toHaveCSS('line-height', '28px')
   await panel.click()
@@ -38,7 +39,7 @@ test('桌面与窄屏画板、浅深主题和导航', async ({ page, setup }) =>
   await nav('New chat').click()
   await expect(page.getByText('Good evening.')).toBeVisible()
   await shot('newL')
-  expect(await page.locator('section > .icon').boundingBox()).toEqual({
+  expect(await page.locator('section > .flower').boundingBox()).toEqual({
     x: 820,
     y: 273,
     width: 52,

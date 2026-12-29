@@ -36,7 +36,7 @@ function Exchange({
         <div className="notice">
           {waiting ? (
             <>
-              {violet && <Flower size={20} />}
+              <Flower size={20} />
               Thinking…
             </>
           ) : (
@@ -46,12 +46,12 @@ function Exchange({
           )}
         </div>
       ) : (
-        <div className={s.reply} data-violet={violet}>
-          {violet ? <Flower size={32} /> : <Icon name="chats" size={32} />}
+        <div className={s.reply}>
+          <Flower size={32} />
           <div>
             <strong>{violet ? 'Violet' : 'Assistant'}</strong>
             {!!turn.tools?.length && <ToolResults items={turn.tools} />}
-            <Markdown text={turn.reply} violet={violet} />
+            <Markdown text={turn.reply} />
             <div className={s.copy}>
               <Copy value={turn.reply} label="Copy reply" />
             </div>
