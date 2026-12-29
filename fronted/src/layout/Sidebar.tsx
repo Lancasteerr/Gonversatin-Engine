@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { api } from '../api'
-import { Icon } from '../Icon'
+import { Flower, Icon } from '../Icon'
 import s from './Shell.module.css'
 
 // 探活仅表示本机 Web 服务可达，页面重新联网或点击时再检查。
@@ -47,21 +47,14 @@ interface Props {
   onChoose: () => void
 }
 export function Sidebar({ title, history, onChoose }: Props) {
-  const location = useLocation()
-  // 从辅助页点击 Chats 时回到最近对话；New chat 始终打开空白页。
-  const [last, setLast] = useState({ pathname: '/', state: null })
-  useEffect(() => {
-    if (title === 'Chat') setLast({ pathname: location.pathname, state: location.state })
-  }, [title, location])
   const link = (label: string, path: string, icon: string, active = false) => (
     <Link
       to={path}
-      state={label === 'Chats' ? last.state : null}
       onClick={onChoose}
       className={s.link}
       aria-current={active ? 'page' : undefined}
     >
-      <Icon name={icon} />
+      {icon === 'flower' ? <Flower size={20} /> : <Icon name={icon} />}
       {label}
     </Link>
   )
@@ -76,7 +69,7 @@ export function Sidebar({ title, history, onChoose }: Props) {
       </div>
       <div className={s.newChat}>{link('New chat', '/', 'plus')}</div>
       <nav aria-label="Workspace">
-        {link('Chats', last.pathname, 'chats', title === 'Chat')}
+        {link('Violet', '/violet', 'flower', title === 'Violet')}
         {link('Memory', '/memory', 'memory', title === 'Memory')}
         {link('Tools', '/tools', 'tools', title === 'Tools')}
       </nav>

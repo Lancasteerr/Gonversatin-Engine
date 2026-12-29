@@ -143,3 +143,25 @@
     font-size: 12px;
   }
 }
+
+/* 只给顶层自然段加气泡，代码、表格和列表保持原有 Markdown 布局。 */
+.reply[data-violet='true'] > div {
+  padding-top: 5px;
+}
+.reply[data-violet='true'] > div > strong {
+  margin-bottom: 5px;
+}
+.reply .bubbles > p {
+  width: fit-content;
+  max-width: 100%;
+  padding: 12px 24px;
+  line-height: 26px;
+  background: var(--bubble);
+  border-radius: 18px;
+}
+.reply .bubbles > p + p {
+  margin-top: 8px;
+}
+.reply[data-violet='true'] .copy {
+  margin-top: 4px;
+}

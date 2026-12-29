@@ -4,12 +4,19 @@ import remarkGfm from 'remark-gfm'
 import { Copy } from '../Copy'
 import { Icon } from '../Icon'
 import type { ToolResult } from '../api'
+import chat from './Chat.module.css'
 import s from './Markdown.module.css'
 
 // 原始 HTML、远端图片与交互控件不在文本对话范围内。
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({
+  text,
+  violet,
+}: {
+  text: string
+  violet?: boolean
+}) {
   return (
-    <div className={s.prose}>
+    <div className={s.prose + (violet ? ' ' + chat.bubbles : '')}>
       <ReactMarkdown
         skipHtml
         remarkPlugins={[remarkGfm]}

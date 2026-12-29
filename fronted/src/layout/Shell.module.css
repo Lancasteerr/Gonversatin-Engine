@@ -146,3 +146,8 @@
     height: 46px;
   }
 }
+
+/* 花标比线性图标宽 3px，保持导航文字对齐。 */
+.link > :global(.flower) {
+  margin-inline: -1.5px;
+}

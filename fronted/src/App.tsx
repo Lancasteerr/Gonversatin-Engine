@@ -7,6 +7,8 @@ import { api } from './api'
 import { History } from './layout/History'
 import { Settings } from './workspace/Settings'
 import { Memory, Tools } from './workspace/Workspace'
+import { Violet } from './chat/Violet'
+import { VioletSession } from './chat/violetSession'
 import { Chat } from './chat/Chat'
 import { Conversations } from './chat/session'
 
@@ -15,14 +17,17 @@ export function App() {
   const appearance = useTheme()
   const settings = useResource(api.settings)
   const [store] = useState(() => new Conversations())
+  const [violet] = useState(() => new VioletSession())
+  const limit = settings.data?.input_bytes ?? 4096
   useSyncExternalStore(store.subscribe, store.snapshot)
-  const chat = <Chat store={store} limit={settings.data?.input_bytes ?? 4096} />
+  const chat = <Chat store={store} limit={limit} />
   return (
     <BrowserRouter>
       <Shell history={<History store={store} />}>
         <Routes>
           <Route path="/" element={chat} />
           <Route path="/chat/:id" element={chat} />
+          <Route path="/violet" element={<Violet store={violet} limit={limit} />} />
           <Route path="/memory" element={<Memory />} />
           <Route path="/tools" element={<Tools />} />
           <Route path="/settings" element={<Settings {...appearance} settings={settings} />} />

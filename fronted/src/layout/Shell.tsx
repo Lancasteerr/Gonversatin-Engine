@@ -4,6 +4,7 @@ import { Icon } from '../Icon'
 import { Sidebar } from './Sidebar'
 import s from './Shell.module.css'
 const titles: Record<string, string> = {
+  '/violet': 'Violet',
   '/memory': 'Memory',
   '/tools': 'Tools',
   '/settings': 'Settings',

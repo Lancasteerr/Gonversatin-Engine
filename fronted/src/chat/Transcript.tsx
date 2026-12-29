@@ -46,12 +46,12 @@ function Exchange({
           )}
         </div>
       ) : (
-        <div className={s.reply}>
+        <div className={s.reply} data-violet={violet}>
           {violet ? <Flower size={32} /> : <Icon name="chats" size={32} />}
           <div>
             <strong>{violet ? 'Violet' : 'Assistant'}</strong>
             {!!turn.tools?.length && <ToolResults items={turn.tools} />}
-            <Markdown text={turn.reply} />
+            <Markdown text={turn.reply} violet={violet} />
             <div className={s.copy}>
               <Copy value={turn.reply} label="Copy reply" />
             </div>

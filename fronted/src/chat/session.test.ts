@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { api, WebError, type Turn } from '../api'
-import { VioletSession } from './violet'
+import { VioletSession } from './violetSession'
 import { Conversations, mergeTurns } from './session'
 import { byteLength, draft, saveDraft } from './draft'
 
