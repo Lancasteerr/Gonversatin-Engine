@@ -57,7 +57,9 @@ export class VioletSession {
     try {
       const doll = older && reading.doll ? reading.doll : await api.doll()
       if (this.state !== reading) return
-      if (reading.doll?.conversation_id !== doll.conversation_id) notice = undefined
+      // 其他标签页已切换会话时，明确告知用户旧请求不会转发到新会话。
+      if (reading.doll && reading.doll.conversation_id !== doll.conversation_id)
+        notice = 'This conversation was reset. Showing the current conversation.'
       this.bind(doll)
       reading = this.state
       const page = await api.dollHistory(doll, older ? reading.cursor : undefined)
@@ -96,8 +98,10 @@ export class VioletSession {
     } catch (err) {
       const error = sendFailure(err instanceof WebError ? err.status : undefined)
       this.update({ waiting: false, local: undefined, error })
-      if (conflict(err))
-        await this.read(false, true, 'Conversation changed or busy. Check before sending again.')
+      if (conflict(err)) {
+        this.update({ loaded: false })
+        await this.read(false, true, 'Conversation is busy. Check before sending again.')
+      }
       return
     }
     await this.load()
