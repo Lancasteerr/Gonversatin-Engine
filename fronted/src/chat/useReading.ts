@@ -9,6 +9,11 @@ interface Position {
 }
 // 使用相对消息的位置作为锚点。列表前插或行高变化后可恢复视口。
 const positions = new Map<string, Position>()
+// 重置可能在切回普通页面后完成，及时释放旧阅读锚点。
+export function forgetPosition(key: string) {
+  positions.delete(key)
+}
+
 export function useReading(id: string, session: Session, loadOlder: () => void) {
   const view = useRef<HTMLDivElement>(null)
   const [jump, showJump] = useState(false)

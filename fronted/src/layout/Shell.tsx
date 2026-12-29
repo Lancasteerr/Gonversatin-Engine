@@ -10,7 +10,15 @@ const titles: Record<string, string> = {
   '/settings': 'Settings',
 }
 
-export function Shell({ history, children }: { history?: ReactNode; children: ReactNode }) {
+export function Shell({
+  history,
+  children,
+  violetAction,
+}: {
+  history?: ReactNode
+  children: ReactNode
+  violetAction: ReactNode
+}) {
   const { pathname, key } = useLocation()
   const title = titles[pathname.toLowerCase().replace(/\/$/, '')] ?? 'Chat'
   const [open, toggle] = useState(() => innerWidth >= 1024)
@@ -56,6 +64,7 @@ export function Shell({ history, children }: { history?: ReactNode; children: Re
             <Icon name="panel" size={18} />
           </button>
           {title}
+          {title === 'Violet' && violetAction}
         </header>
         {children}
       </main>

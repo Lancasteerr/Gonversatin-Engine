@@ -89,4 +89,52 @@ describe('Violet 独立会话', () => {
     expect(store.key).toBe('violet:45')
     expect(draft(old)).toBe('')
   })
+
+  it('重置先完成时丢弃迟到的旧分页，双击只写一次', async () => {
+    setup()
+    const forget = vi.fn()
+    const store = new VioletSession(forget)
+    vi.spyOn(api, 'doll').mockResolvedValue({ id: '7', conversation_id: '42' })
+    let finish!: () => void
+    const history = vi
+      .spyOn(api, 'dollHistory')
+      .mockResolvedValueOnce({ items: [row('2')], next_cursor: 'older' })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ items: [row('1')] })
+          }),
+      )
+    const reset = vi.spyOn(api, 'dollReset').mockResolvedValue({ id: '7', conversation_id: '45' })
+    await store.load()
+    const key = store.key
+    saveDraft(key, '旧消息')
+    const pending = store.load(true)
+    expect(history).toHaveBeenLastCalledWith({ id: '7', conversation_id: '42' }, 'older')
+    await Promise.all([store.reset(key), store.reset(key)])
+    finish()
+    await pending
+    await store.reset(key)
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(forget).toHaveBeenCalledWith(key)
+    expect(draft(key)).toBe('')
+    expect(store.snapshot().cursor).toBeUndefined()
+    expect(store.snapshot().turns).toEqual([])
+    expect(store.key).toBe('violet:45')
+  })
+
+  it('重置响应丢失时以服务端绑定为准，不重发，未切换则保留草稿', async () => {
+    setup()
+    const store = new VioletSession()
+    vi.spyOn(api, 'doll').mockResolvedValue({ id: '7', conversation_id: '42' })
+    const history = vi.spyOn(api, 'dollHistory').mockResolvedValue({ items: [row('1')] })
+    const reset = vi.spyOn(api, 'dollReset').mockRejectedValue(new Error('offline'))
+    await store.load()
+    saveDraft(store.key, '草稿')
+    await store.reset(store.key)
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(history).toHaveBeenCalledTimes(2)
+    expect(draft(store.key)).toBe('草稿')
+    expect(store.snapshot().error).toContain('not reset')
+  })
 })

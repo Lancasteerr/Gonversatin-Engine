@@ -12,6 +12,8 @@ const conflict = (err: unknown) => err instanceof WebError && err.status === 409
 
 // 独立于普通会话列表。页面切换时保留请求，重置后只持有新会话。
 export class VioletSession {
+  constructor(private readonly forgetPosition?: (key: string) => void) {}
+
   private state = empty
   private listeners = new Set<() => void>()
   snapshot = () => this.state
@@ -34,7 +36,10 @@ export class VioletSession {
   // 发生跨标签页重置时一并丢弃旧草稿、游标和乐观消息。
   private bind(doll: Doll) {
     if (this.state.doll?.conversation_id === doll.conversation_id) return
-    if (this.state.doll) saveDraft(this.key, '')
+    if (this.state.doll) {
+      saveDraft(this.key, '')
+      this.forgetPosition?.(this.key)
+    }
     this.state = empty
     this.update({ doll, loading: true })
   }
@@ -52,6 +57,7 @@ export class VioletSession {
     try {
       const doll = older && reading.doll ? reading.doll : await api.doll()
       if (this.state !== reading) return
+      if (reading.doll?.conversation_id !== doll.conversation_id) notice = undefined
       this.bind(doll)
       reading = this.state
       const page = await api.dollHistory(doll, older ? reading.cursor : undefined)
@@ -95,5 +101,20 @@ export class VioletSession {
       return
     }
     await this.load()
+  }
+
+  // 仅确认时的会话可以被重置。结果未知时查回绑定，不重放写请求。
+  async reset(expectedKey: string) {
+    const { doll, loaded, waiting, resetting } = this.state
+    if (!doll || !loaded || waiting || resetting || expectedKey !== this.key) return
+    this.update({ resetting: true, loading: false, error: undefined, loadError: undefined })
+    try {
+      const next = await api.dollReset(doll)
+      this.bind(next)
+      this.update({ loaded: true, loading: false, resetting: false })
+    } catch {
+      this.update({ resetting: false, loaded: false })
+      await this.read(false, true, 'Conversation was not reset. Check the messages and try again.')
+    }
   }
 }

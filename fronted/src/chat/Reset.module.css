@@ -1,0 +1,41 @@
+/* 图标与标题垂直居中，扩展透明点击区域。 */
+button.reset {
+  margin-left: auto;
+  margin-right: 5px;
+  width: 36px;
+  height: 36px;
+  color: #292826;
+}
+:global([data-theme='dark']) button.reset {
+  color: #f2f1ef;
+}
+.reset:disabled {
+  opacity: 0.45;
+}
+.dialog {
+  width: min(400px, 100% - 32px);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 24px;
+}
+.dialog::backdrop {
+  background: #0005;
+}
+.dialog h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.dialog p {
+  margin: 12px 0 24px;
+  color: var(--muted);
+}
+.dialog > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.dialog button:last-child {
+  color: var(--error);
+}
