@@ -47,11 +47,16 @@ test('Violet 双主题、独立草稿、取消与确认重置', async ({ page, s
       'color',
       mode === 'dark' ? 'rgb(242, 241, 239)' : 'rgb(41, 40, 38)',
     )
-    // 两类对话沿用相同的花标和无底色正文。
+    // 两种对话共用紫色小花，只有 Violet 的回复使用气泡。
     await expect(page.locator('article .flower')).toHaveCSS('width', '32px')
-    const paragraph = page.locator('article p').first()
-    await expect(paragraph).toHaveCSS('line-height', '28px')
-    await expect(paragraph).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const bubble = page.locator('article p').first()
+    await expect(bubble).toHaveCSS('border-radius', '18px')
+    await expect(bubble).toHaveCSS('line-height', '26px')
+    await expect(bubble).toHaveCSS(
+      'background-color',
+      mode === 'dark' ? 'rgb(51, 51, 51)' : 'rgb(236, 234, 229)',
+    )
+    expect(await bubble.boundingBox()).toMatchObject({ x: 504, y: 241, height: 50 })
     expect(await page.locator('form').boundingBox()).toEqual({
       x: 462,
       y: 743,
@@ -79,6 +84,7 @@ test('Violet 双主题、独立草稿、取消与确认重置', async ({ page, s
   await expect(field).toHaveValue('普通草稿')
   await page.getByRole('link', { name: 'Weekend plans' }).click()
   await expect(page.locator('article strong')).toHaveText('Assistant')
+  await expect(page.locator('article p').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(reset).toHaveCount(0)
 })
 
